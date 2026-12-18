@@ -1,0 +1,567 @@
+<!doctype html>
+<html lang="sk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>ShardPrism</title>
+  <link rel="stylesheet" href="styles/tokens.css">
+  <link rel="stylesheet" href="styles/app.css">
+</head>
+<body>
+  <div class="app-shell" id="app-shell">
+    <!-- Edge-to-edge Liquid Glass Sidebar -->
+    <aside class="sidebar glass glass-text" data-refract data-refract-bezel="14" data-refract-blur="16">
+      <div class="bg-extend" aria-hidden="true">
+        <img id="sidebar-bg-img" alt="">
+      </div>
+
+      <div class="brand">
+        <img class="brand-mark" src="../../build/icon.png" alt="ShardPrism">
+        <span class="brand-name">ShardPrism</span>
+      </div>
+
+      <nav class="side-nav" aria-label="Navigácia">
+        <div class="section-title">Knižnica</div>
+
+        <button class="side-row" data-view="download" aria-current="page">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 3v12"/>
+            <path d="M7 10l5 5 5-5"/>
+            <path d="M5 19h14"/>
+          </svg>
+          <span class="side-label">Stiahnuť</span>
+        </button>
+
+        <button class="side-row" data-view="queue">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 6h16"/>
+            <path d="M4 12h10"/>
+            <path d="M4 18h10"/>
+            <path d="M18 14v6"/>
+            <path d="M15 17l3 3 3-3"/>
+          </svg>
+          <span class="side-label">Fronta</span>
+          <span class="side-badge is-hidden" id="queue-badge">0</span>
+        </button>
+
+        <button class="side-row" data-view="history">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="9"/>
+            <path d="M12 7v5l3 2"/>
+          </svg>
+          <span class="side-label">História</span>
+        </button>
+
+        <div class="section-title">Rozšírenia</div>
+
+        <button class="side-row" data-view="studio">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/>
+          </svg>
+          <span class="side-label">Štúdio</span>
+        </button>
+
+        <button class="side-row" data-view="settings">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3"/>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/>
+          </svg>
+          <span class="side-label">Nastavenia</span>
+        </button>
+      </nav>
+
+      <div class="side-footer">
+        <button class="engine-pill" id="engine-pill" title="Stav yt-dlp a FFmpeg">
+          <span class="status-dot" id="engine-dot"></span>
+          <span class="engine-pill-text" id="engine-pill-text">yt-dlp…</span>
+          <span class="version-tag" id="sidebar-version">v1.0.0</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Scroll Area (scrolls UNDER the glass toolbar) -->
+    <main class="main-pane" id="main-pane">
+      <header class="toolbar glass glass-text" data-refract data-refract-bezel="10" data-refract-blur="14">
+        <div class="toolbar-left">
+          <h1 class="toolbar-title" id="toolbar-title">Stiahnuť</h1>
+          <span class="toolbar-meta" id="toolbar-meta"></span>
+        </div>
+
+        <div class="toolbar-right">
+          <button class="tool-btn is-hidden" id="toolbar-update-btn" title="Dostupná aktualizácia na GitHube">
+            <span class="update-indicator"></span>
+            <span id="toolbar-update-label">Aktualizácia</span>
+          </button>
+
+          <div class="window-controls" aria-label="Ovládanie okna">
+            <button class="win-btn" id="win-min" title="Minimalizovať">
+              <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+                <path d="M2 6h8"/>
+              </svg>
+            </button>
+            <button class="win-btn" id="win-max" title="Maximalizovať">
+              <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round">
+                <rect x="2" y="2" width="8" height="8" rx="1.5"/>
+              </svg>
+            </button>
+            <button class="win-btn is-close" id="win-close" title="Zavrieť">
+              <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+                <path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+      </header>
+      <div class="scroll-edge" aria-hidden="true"></div>
+
+      <div class="content">
+        <!-- =================== VIEW: DOWNLOAD =================== -->
+        <section class="view is-active" id="view-download" aria-label="Stiahnuť">
+          <div class="url-bar-wrap">
+            <div class="url-bar">
+              <svg class="url-bar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
+                <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+              </svg>
+              <input id="url-input" type="url" placeholder="Vlož alebo sem presuň odkaz na YouTube video…" autocomplete="off" spellcheck="false">
+              <button class="url-clear-btn" id="url-clear-btn" type="button" title="Vymazať odkaz" aria-label="Vymazať odkaz">
+                <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+                  <path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/>
+                </svg>
+              </button>
+              <button class="inline-paste-btn" id="inline-paste-btn" type="button">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="9" y="9" width="11" height="11" rx="2"/>
+                  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+                </svg>
+                Vložiť
+              </button>
+              <button class="btn btn-secondary" id="fetch-btn" type="button">Načítať</button>
+            </div>
+            <div class="url-error" id="url-error" role="alert"></div>
+          </div>
+
+          <!-- Serene empty canvas (zero marketing filler) -->
+          <div class="welcome-stage" id="welcome-stage">
+            <img class="welcome-icon" src="../../build/icon.png" alt="ShardPrism">
+            <h2 class="welcome-title">Stiahni video alebo zvuk</h2>
+            <p class="welcome-desc">
+              Vlož odkaz, presuň ho do okna alebo stlač Ctrl+V pre okamžité načítanie dostupných streamov.
+            </p>
+            <p class="welcome-specs">Až 8K HDR · MP4, MKV, WebM · FLAC, MP3, WAV, Opus</p>
+
+            <div class="welcome-recent" id="welcome-recent">
+              <div class="section-title">Nedávne</div>
+              <div class="card card-flush" id="welcome-recent-list"></div>
+            </div>
+          </div>
+
+          <!-- 2-Column Loading Skeleton -->
+          <div class="loading-grid" id="loading-grid">
+            <div class="card media-card">
+              <div class="skel skel-thumb"></div>
+              <div class="skel skel-h1"></div>
+              <div class="skel skel-h2"></div>
+              <div class="skel skel-btn"></div>
+            </div>
+            <div class="card">
+              <div class="skel skel-row"></div>
+              <div class="skel skel-row"></div>
+              <div class="skel skel-row"></div>
+              <div class="skel skel-row"></div>
+            </div>
+          </div>
+
+          <!-- Asymmetric 2-Column Pro Media Inspector -->
+          <div class="inspector" id="inspector">
+            <!-- Left column: Media Poster + Export Action -->
+            <div class="inspector-left">
+              <div class="card media-card">
+                <div class="thumb-wrap" id="hero-thumb-wrap">
+                  <img id="hero-thumb" alt="Náhľad videa">
+                  <span class="thumb-pill thumb-pill-res glass-clear glass-dim" data-refract data-refract-source="#hero-thumb-wrap" data-refract-bezel="8" id="hero-res-pill">HD</span>
+                  <span class="thumb-pill thumb-pill-dur glass-clear glass-dim tnum" data-refract data-refract-source="#hero-thumb-wrap" data-refract-bezel="8" id="hero-dur-pill">0:00</span>
+                </div>
+                <div class="media-info">
+                  <h2 class="media-title" id="hero-title"></h2>
+                  <div class="media-uploader" id="hero-uploader"></div>
+                  <div class="media-meta-line" id="hero-meta-line"></div>
+                </div>
+              </div>
+
+              <div class="card export-card">
+                <button class="dest-row" id="pick-dest-btn" type="button" title="Zmeniť priečinok">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+                  </svg>
+                  <div class="dest-info">
+                    <span class="dest-label">Uložiť do</span>
+                    <span class="dest-path" id="dest-path-label"></span>
+                  </div>
+                  <span class="dest-change">Zmeniť</span>
+                </button>
+
+                <button class="btn btn-primary btn-lg" id="download-btn" type="button">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 3v12"/>
+                    <path d="M7 10l5 5 5-5"/>
+                    <path d="M5 19h14"/>
+                  </svg>
+                  <span id="download-btn-label">Stiahnuť</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Right column: Format & Quality Inspector -->
+            <div class="inspector-right">
+              <div class="inspector-mode-bar">
+                <div class="segmented" role="tablist" aria-label="Režim sťahovania">
+                  <button role="tab" id="mode-video-btn" aria-selected="true" data-mode="video">Video + zvuk</button>
+                  <button role="tab" id="mode-audio-btn" aria-selected="false" data-mode="audio">Iba zvuk</button>
+                </div>
+              </div>
+
+              <!-- Video mode panels (sibling cards, no nesting) -->
+              <div class="panel-stack" id="video-options">
+                <div class="card quality-list-card" id="quality-list" role="radiogroup" aria-label="Rozlíšenie videa"></div>
+
+                <div class="card group-card">
+                  <div class="ctrl-row">
+                    <div class="ctrl-row-leading">
+                      <svg class="ctrl-row-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                        <polyline points="14 2 14 8 20 8"/>
+                      </svg>
+                      <div class="ctrl-row-text">
+                        <span class="ctrl-row-title">Kontajner</span>
+                        <span class="ctrl-row-sub">MP4 funguje na každom zariadení</span>
+                      </div>
+                    </div>
+                    <select class="apple-select" id="video-container">
+                      <option value="mp4-compat">MP4 (H.264)</option>
+                      <option value="mp4-best">MP4 (max tok)</option>
+                      <option value="mkv">MKV (originál)</option>
+                      <option value="webm">WebM (VP9 / AV1)</option>
+                    </select>
+                  </div>
+
+                  <div class="ctrl-row">
+                    <div class="ctrl-row-leading">
+                      <svg class="ctrl-row-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M11 5L6 9H2v6h4l5 4V5z"/>
+                        <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+                        <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+                      </svg>
+                      <div class="ctrl-row-text">
+                        <span class="ctrl-row-title">Zvuková stopa</span>
+                        <span class="ctrl-row-sub">Originál, AAC alebo tiché video</span>
+                      </div>
+                    </div>
+                    <select class="apple-select" id="video-audio-track">
+                      <option value="best">Pôvodná</option>
+                      <option value="aac256">AAC 256 kbps</option>
+                      <option value="opus">Opus</option>
+                      <option value="none">Bez zvuku</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Audio mode panels -->
+              <div class="panel-stack is-hidden" id="audio-options">
+                <div class="segmented" role="tablist" aria-label="Formát zvuku" id="audio-format-seg">
+                  <button role="tab" data-fmt="mp3" aria-selected="true">MP3</button>
+                  <button role="tab" data-fmt="m4a" aria-selected="false">M4A</button>
+                  <button role="tab" data-fmt="flac" aria-selected="false">FLAC</button>
+                  <button role="tab" data-fmt="wav" aria-selected="false">WAV</button>
+                  <button role="tab" data-fmt="opus" aria-selected="false">OPUS</button>
+                </div>
+
+                <div class="card group-card">
+                  <div class="ctrl-row">
+                    <div class="ctrl-row-leading">
+                      <svg class="ctrl-row-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M2 12h2l3-7 4 14 4-10 3 3h4"/>
+                      </svg>
+                      <div class="ctrl-row-text">
+                        <span class="ctrl-row-title">Dátový tok</span>
+                        <span class="ctrl-row-sub" id="audio-bitrate-sub">Vyššia hodnota zachová viac detailov</span>
+                      </div>
+                    </div>
+                    <select class="apple-select tnum" id="audio-bitrate">
+                      <option value="0">Najlepšia VBR</option>
+                      <option value="320K" selected>320 kbps</option>
+                      <option value="256K">256 kbps</option>
+                      <option value="192K">192 kbps</option>
+                      <option value="128K">128 kbps</option>
+                    </select>
+                  </div>
+
+                  <div class="ctrl-row">
+                    <div class="ctrl-row-leading">
+                      <svg class="ctrl-row-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="3" y="3" width="18" height="18" rx="3"/>
+                        <circle cx="8.5" cy="8.5" r="1.5"/>
+                        <path d="M21 15l-5-5L5 21"/>
+                      </svg>
+                      <div class="ctrl-row-text">
+                        <span class="ctrl-row-title">Obal a metadáta</span>
+                        <span class="ctrl-row-sub" id="audio-meta-sub">Uloží názov, autora a náhľad</span>
+                      </div>
+                    </div>
+                    <label class="switch">
+                      <input type="checkbox" id="audio-metadata" checked>
+                      <span class="switch-track"></span>
+                    </label>
+                  </div>
+
+                  <div class="ctrl-row">
+                    <div class="ctrl-row-leading">
+                      <svg class="ctrl-row-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M9 18V5l12-2v13"/>
+                        <circle cx="6" cy="18" r="3"/>
+                        <circle cx="18" cy="16" r="3"/>
+                      </svg>
+                      <div class="ctrl-row-text">
+                        <span class="ctrl-row-title">Zdrojový zvuk</span>
+                        <span class="ctrl-row-sub">Pôvodná stopa z YouTube</span>
+                      </div>
+                    </div>
+                    <span class="ctrl-value" id="audio-source-val">—</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- =================== VIEW: QUEUE =================== -->
+        <section class="view" id="view-queue" aria-label="Fronta">
+          <div class="card card-flush">
+            <div id="queue-list"></div>
+            <div class="empty-state" id="queue-empty">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="7 10 12 15 17 10"/>
+                <line x1="12" y1="15" x2="12" y2="3"/>
+              </svg>
+              <h3 class="empty-state-title">Fronta je prázdna</h3>
+              <p class="empty-state-sub">Aktívne a spracovávané súbory sa zobrazia tu s rýchlosťou a zostávajúcim časom.</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- =================== VIEW: HISTORY =================== -->
+        <section class="view" id="view-history" aria-label="História">
+          <div class="section-header">
+            <span class="section-title" id="history-count-label">Uložené súbory</span>
+            <button class="btn btn-destructive btn-sm" id="clear-history-btn" type="button">Vymazať históriu</button>
+          </div>
+          <div class="card card-flush">
+            <div id="history-list"></div>
+            <div class="empty-state" id="history-empty">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="9"/>
+                <path d="M12 7v5l3 2"/>
+              </svg>
+              <h3 class="empty-state-title">Zatiaľ žiadne stiahnutia</h3>
+              <p class="empty-state-sub">Dokončené videá a skladby sa uložia tu pre rýchle otvorenie.</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- =================== VIEW: STUDIO =================== -->
+        <section class="view" id="view-studio" aria-label="Štúdio">
+          <div class="narrow-pane">
+            <div class="section-title" style="padding-left:6px;padding-bottom:0">Pripravované moduly</div>
+            <div class="card card-flush">
+              <div class="studio-row">
+                <div class="studio-leading">
+                  <svg class="studio-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M15 3h6v6"/>
+                    <path d="M9 21H3v-6"/>
+                    <path d="M21 3l-7 7"/>
+                    <path d="M3 21l7-7"/>
+                  </svg>
+                  <div>
+                    <h3 class="studio-title">Upscaling videa</h3>
+                    <p class="studio-desc">Lokálne zvýšenie rozlíšenia na 2× alebo 4× vrátane plynulej interpolácie snímok na 60 fps.</p>
+                  </div>
+                </div>
+                <span class="status-chip">Pripravujeme</span>
+              </div>
+
+              <div class="studio-row">
+                <div class="studio-leading">
+                  <svg class="studio-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M2 12h2l3-7 4 14 4-10 3 3h4"/>
+                  </svg>
+                  <div>
+                    <h3 class="studio-title">Zlepšenie kvality zvuku</h3>
+                    <p class="studio-desc">Odstránenie šumu, normalizácia hlasitosti podľa normy LUFS a čistý výstupný mastering.</p>
+                  </div>
+                </div>
+                <span class="status-chip">Pripravujeme</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- =================== VIEW: SETTINGS =================== -->
+        <section class="view" id="view-settings" aria-label="Nastavenia">
+          <div class="narrow-pane">
+            <div class="settings-group">
+              <div class="section-title">Vzhľad</div>
+              <div class="card settings-card">
+                <div class="settings-row">
+                  <div class="settings-leading">
+                    <svg class="settings-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                      <circle cx="12" cy="12" r="4"/>
+                      <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+                    </svg>
+                    <div class="ctrl-row-text">
+                      <span class="ctrl-row-title">Farebný motív</span>
+                      <span class="ctrl-row-sub">Podľa systému alebo napevno</span>
+                    </div>
+                  </div>
+                  <div class="segmented" id="theme-seg" role="tablist" aria-label="Farebný motív">
+                    <button role="tab" data-theme-val="system" aria-selected="true">Systém</button>
+                    <button role="tab" data-theme-val="light" aria-selected="false">Svetlý</button>
+                    <button role="tab" data-theme-val="dark" aria-selected="false">Tmavý</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="settings-group">
+              <div class="section-title">Ukladanie</div>
+              <div class="card settings-card">
+                <div class="settings-row">
+                  <div class="settings-leading">
+                    <svg class="settings-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+                    </svg>
+                    <div class="ctrl-row-text">
+                      <span class="ctrl-row-title">Predvolený priečinok</span>
+                      <span class="ctrl-row-sub" id="settings-dir-label"></span>
+                    </div>
+                  </div>
+                  <button class="btn btn-secondary btn-sm" id="settings-pick-dir-btn" type="button">Zmeniť</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="settings-group">
+              <div class="section-title">Aktualizácie z GitHubu</div>
+              <div class="card settings-card">
+                <div class="settings-row">
+                  <div class="settings-leading">
+                    <svg class="settings-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/>
+                    </svg>
+                    <div class="ctrl-row-text">
+                      <span class="ctrl-row-title">GitHub repozitár</span>
+                      <span class="ctrl-row-sub">Zdroj vydaní pre Windows, macOS a Linux</span>
+                    </div>
+                  </div>
+                  <div class="repo-inputs">
+                    <input class="settings-input" id="gh-owner" placeholder="owner" style="width:110px">
+                    <span style="color:var(--label-2)">/</span>
+                    <input class="settings-input" id="gh-repo" placeholder="repo" style="width:130px">
+                  </div>
+                </div>
+
+                <div class="settings-row">
+                  <div class="settings-leading">
+                    <svg class="settings-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+                      <path d="M3 3v5h5"/>
+                      <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/>
+                      <path d="M16 16h5v5"/>
+                    </svg>
+                    <div class="ctrl-row-text">
+                      <span class="ctrl-row-title">Kontrolovať pri štarte</span>
+                      <span class="ctrl-row-sub tnum" id="app-version-sub">Verzia v1.0.0</span>
+                    </div>
+                  </div>
+                  <label class="switch">
+                    <input type="checkbox" id="auto-check-updates" checked>
+                    <span class="switch-track"></span>
+                  </label>
+                </div>
+
+                <div class="settings-row">
+                  <div class="settings-leading">
+                    <svg class="settings-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+                    </svg>
+                    <div class="ctrl-row-text">
+                      <span class="ctrl-row-title">Stav aktualizácie</span>
+                      <span class="ctrl-row-sub" id="update-status-text">Pripravené na kontrolu</span>
+                    </div>
+                  </div>
+                  <button class="btn btn-secondary btn-sm" id="check-updates-btn" type="button">Skontrolovať</button>
+                </div>
+
+                <div class="update-box" id="update-box">
+                  <div class="update-box-title" id="update-box-title"></div>
+                  <div class="update-box-sub" id="update-box-sub"></div>
+                  <div class="progress-track" id="update-progress-wrap" style="display:none">
+                    <div class="progress-fill" id="update-progress-fill"></div>
+                  </div>
+                  <div class="update-box-actions" id="update-box-actions"></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="settings-group">
+              <div class="section-title">Jadro</div>
+              <div class="card settings-card">
+                <div class="settings-row">
+                  <div class="settings-leading">
+                    <svg class="settings-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                      <rect x="4" y="4" width="16" height="16" rx="2"/>
+                      <rect x="9" y="9" width="6" height="6"/>
+                      <path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/>
+                    </svg>
+                    <div class="ctrl-row-text">
+                      <span class="ctrl-row-title">yt-dlp</span>
+                      <span class="ctrl-row-sub tnum" id="engine-ytdlp-sub">Kontrolujem…</span>
+                    </div>
+                  </div>
+                  <button class="btn btn-secondary btn-sm" id="update-ytdlp-btn" type="button">Aktualizovať z GitHubu</button>
+                </div>
+
+                <div class="settings-row">
+                  <div class="settings-leading">
+                    <svg class="settings-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                      <polygon points="23 7 16 12 23 17 23 7"/>
+                      <rect x="1" y="5" width="15" height="14" rx="2"/>
+                    </svg>
+                    <div class="ctrl-row-text">
+                      <span class="ctrl-row-title">FFmpeg</span>
+                      <span class="ctrl-row-sub tnum" id="engine-ffmpeg-sub">Kontrolujem…</span>
+                    </div>
+                  </div>
+                  <span class="status-chip" id="engine-ffmpeg-chip">Kontrola</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <div class="toast glass glass-text" data-refract data-refract-bezel="10" id="toast" role="status" aria-live="polite">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="9"/>
+      <path d="M9 12l2 2 4-4"/>
+    </svg>
+    <span id="toast-text"></span>
+  </div>
+
+  <script src="js/refraction.js" defer></script>
+  <script src="js/app.js" defer></script>
+</body>
+</html>
