@@ -2,7 +2,9 @@ const fs = require('fs');
 const path = require('path');
 const { app } = require('electron');
 
-const MAX_HISTORY = 200;
+const MAX_HISTORY = 300;
+const VALID_COOKIES = ['none', 'chrome', 'edge', 'firefox', 'brave'];
+const VALID_TEMPLATES = ['title', 'uploader-title', 'title-id'];
 
 function getDataDir() {
   const dir = app.getPath('userData');
@@ -34,6 +36,12 @@ function getDefaultSettings() {
     githubRepo: 'ShardPrism',
     autoCheckUpdates: true,
     embedMetadata: true,
+    embedChapters: true,
+    sponsorBlock: false,
+    notifications: true,
+    maxConcurrent: 2,
+    cookiesBrowser: 'none',
+    filenameTemplate: 'title',
     defaultContainer: 'mp4-compat',
     defaultAudioFormat: 'mp3',
     defaultAudioBitrate: '320K'
@@ -60,7 +68,6 @@ function getSettings() {
   const defaults = getDefaultSettings();
   const saved = readJson(getSettingsPath(), {});
   const merged = { ...defaults, ...(saved && typeof saved === 'object' ? saved : {}) };
-  // Migrate legacy default repo to nullsh4ard/ShardPrism automatically
   if (merged.githubOwner === 'NullShard' && merged.githubRepo === 'nullshard-prism') {
     merged.githubOwner = 'nullsh4ard';
     merged.githubRepo = 'ShardPrism';
@@ -68,6 +75,9 @@ function getSettings() {
       writeJsonAtomic(getSettingsPath(), merged);
     } catch {}
   }
+  if (!VALID_COOKIES.includes(merged.cookiesBrowser)) merged.cookiesBrowser = 'none';
+  if (!VALID_TEMPLATES.includes(merged.filenameTemplate)) merged.filenameTemplate = 'title';
+  merged.maxConcurrent = Math.min(3, Math.max(1, parseInt(merged.maxConcurrent, 10) || 2));
   return merged;
 }
 
@@ -80,10 +90,10 @@ function saveSettings(partial) {
       next[key] = partial[key];
     }
   }
-  // Basic validation
-  if (!['system', 'light', 'dark'].includes(next.theme)) {
-    next.theme = 'system';
-  }
+  if (!['system', 'light', 'dark'].includes(next.theme)) next.theme = 'system';
+  if (!VALID_COOKIES.includes(next.cookiesBrowser)) next.cookiesBrowser = 'none';
+  if (!VALID_TEMPLATES.includes(next.filenameTemplate)) next.filenameTemplate = 'title';
+  next.maxConcurrent = Math.min(3, Math.max(1, parseInt(next.maxConcurrent, 10) || 2));
   next.githubOwner = String(next.githubOwner || 'nullsh4ard').trim().replace(/[^a-zA-Z0-9-]/g, '') || 'nullsh4ard';
   next.githubRepo = String(next.githubRepo || 'ShardPrism').trim().replace(/[^a-zA-Z0-9._-]/g, '') || 'ShardPrism';
   writeJsonAtomic(getSettingsPath(), next);

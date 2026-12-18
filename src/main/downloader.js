@@ -2,15 +2,49 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { spawn } = require('child_process');
-const { resolveYtDlp, resolveFfmpeg } = require('./engine');
-const { addHistoryItem } = require('./store');
+const { resolveYtDlp, resolveFfmpeg, ensureEngineReady, isInstalling } = require('./engine');
+const { addHistoryItem, getSettings } = require('./store');
 
-const activeJobs = new Map(); // id -> { job, proc }
+const jobsMap = new Map();       // id -> job object
+const runningProcs = new Map();  // id -> ChildProcess
+const jobConfigs = new Map();    // id -> original config (for retry)
+const jobListeners = new Map();  // id -> onEvent callback
+const pendingQueue = [];         // array of job ids
+
+const LANG_LABELS = {
+  sk: 'Slovenčina',
+  cs: 'Čeština',
+  en: 'Angličtina',
+  de: 'Nemčina',
+  pl: 'Poľština',
+  hu: 'Maďarčina',
+  fr: 'Francúzština',
+  es: 'Španielčina',
+  it: 'Taliančina',
+  pt: 'Portugalčina',
+  uk: 'Ukrajinčina',
+  ru: 'Ruština',
+  ja: 'Japončina',
+  ko: 'Kórejčina',
+  zh: 'Čínština'
+};
+const PRIORITY_LANGS = ['sk', 'cs', 'en', 'de', 'pl', 'es', 'fr'];
 
 function isValidUrl(url) {
-  if (typeof url !== 'string') return false;
-  const trimmed = url.trim();
-  return /^https?:\/\/.+/i.test(trimmed);
+  return typeof url === 'string' && /^https?:\/\/.+/i.test(url.trim());
+}
+
+function parseUrlInfo(rawUrl) {
+  try {
+    const u = new URL(rawUrl.trim());
+    const listId = u.searchParams.get('list');
+    const videoId = u.searchParams.get('v');
+    const isPurePlaylist = Boolean(listId && !videoId && /playlist/i.test(u.pathname));
+    const playlistUrl = listId ? `https://www.youtube.com/playlist?list=${encodeURIComponent(listId)}` : '';
+    return { isPurePlaylist, listId, videoId, playlistUrl };
+  } catch {
+    return { isPurePlaylist: false, listId: null, videoId: null, playlistUrl: '' };
+  }
 }
 
 function normalizeCodec(codec) {
@@ -31,7 +65,7 @@ function normalizeCodec(codec) {
 function estimateSize(fmt, duration) {
   if (fmt.filesize && fmt.filesize > 0) return fmt.filesize;
   if (fmt.filesize_approx && fmt.filesize_approx > 0) return fmt.filesize_approx;
-  if (fmt.tbr && duration > 0) return Math.round((fmt.tbr * 1000 / 8) * duration);
+  if (fmt.tbr && duration > 0) return Math.round(((fmt.tbr * 1000) / 8) * duration);
   return 0;
 }
 
@@ -44,15 +78,83 @@ function buildQualityLabel(height) {
   return `${height}p`;
 }
 
-function parseMediaMetadata(data) {
+function formatSec(sec) {
+  const s = Math.max(0, Math.floor(Number(sec) || 0));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const rem = s % 60;
+  return h > 0
+    ? `${h}:${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`
+    : `${m}:${String(rem).padStart(2, '0')}`;
+}
+
+function applyCookieArgs(args, settings) {
+  const b = settings && settings.cookiesBrowser;
+  if (b && b !== 'none' && ['chrome', 'edge', 'firefox', 'brave'].includes(b)) {
+    args.push('--cookies-from-browser', b);
+  }
+  return args;
+}
+
+function resolveOutputTemplate(outputDir, templateKey) {
+  if (templateKey === 'uploader-title') {
+    return path.join(outputDir, '%(uploader).60B - %(title).120B.%(ext)s');
+  }
+  if (templateKey === 'title-id') {
+    return path.join(outputDir, '%(title).150B [%(id)s].%(ext)s');
+  }
+  return path.join(outputDir, '%(title).160B.%(ext)s');
+}
+
+function extractSubtitles(data) {
+  const seen = new Map();
+  const addLang = (code, isAuto) => {
+    const clean = String(code || '').trim();
+    if (!clean || clean === 'live_chat') return;
+    const base = clean.split('-')[0].toLowerCase();
+    // Skip obscure variants when base language already recorded
+    if (seen.has(base) && clean.includes('-')) return;
+    if (seen.has(clean)) return;
+    const label = LANG_LABELS[base] || (clean.length <= 5 ? clean.toUpperCase() : clean);
+    const key = PRIORITY_LANGS.includes(base) ? base : clean;
+    if (seen.has(key) && seen.get(key).auto === false) return;
+    seen.set(key, {
+      code: key,
+      label: isAuto ? `${label} (auto)` : label,
+      auto: isAuto
+    });
+  };
+
+  if (data.subtitles && typeof data.subtitles === 'object') {
+    for (const k of Object.keys(data.subtitles)) addLang(k, false);
+  }
+  if (data.automatic_captions && typeof data.automatic_captions === 'object') {
+    for (const k of PRIORITY_LANGS) {
+      if (data.automatic_captions[k]) addLang(k, true);
+    }
+  }
+
+  return Array.from(seen.values())
+    .sort((a, b) => {
+      const ia = PRIORITY_LANGS.indexOf(a.code.split('-')[0].toLowerCase());
+      const ib = PRIORITY_LANGS.indexOf(b.code.split('-')[0].toLowerCase());
+      const ra = ia === -1 ? 99 : ia;
+      const rb = ib === -1 ? 99 : ib;
+      if (ra !== rb) return ra - rb;
+      if (a.auto !== b.auto) return a.auto ? 1 : -1;
+      return a.label.localeCompare(b.label);
+    })
+    .slice(0, 14);
+}
+
+function parseMediaMetadata(data, originalUrl = '') {
   const formats = Array.isArray(data.formats) ? data.formats : [];
   const duration = Number(data.duration) || 0;
 
-  // Find best audio-only stream for accurate total size estimate
   let bestAudio = null;
   for (const f of formats) {
     if (f.vcodec === 'none' && f.acodec && f.acodec !== 'none') {
-      const score = (Number(f.abr) || Number(f.tbr) || 0);
+      const score = Number(f.abr) || Number(f.tbr) || 0;
       if (!bestAudio || score > bestAudio.score) {
         bestAudio = {
           score,
@@ -65,7 +167,6 @@ function parseMediaMetadata(data) {
     }
   }
 
-  // Group video streams by height
   const byHeight = new Map();
   for (const f of formats) {
     if (!f.height || f.vcodec === 'none' || !f.vcodec) continue;
@@ -116,20 +217,29 @@ function parseMediaMetadata(data) {
       estimatedSize: q.estimatedSize || 0
     }));
 
-  // Pick a crisp thumbnail
   let thumbnail = data.thumbnail || '';
   if (Array.isArray(data.thumbnails) && data.thumbnails.length > 0) {
     const sorted = [...data.thumbnails]
-      .filter((t) => t && t.url && !String(t.url).endsWith('.webp') || t.width)
+      .filter((t) => t && t.url && t.width)
       .sort((a, b) => (b.width || 0) - (a.width || 0));
-    if (sorted[0] && sorted[0].url) {
-      thumbnail = sorted[0].url;
-    }
+    if (sorted[0] && sorted[0].url) thumbnail = sorted[0].url;
   }
 
+  const chapters = Array.isArray(data.chapters)
+    ? data.chapters.slice(0, 60).map((c) => ({
+        title: String(c.title || 'Kapitola'),
+        start: Number(c.start_time) || 0,
+        end: Number(c.end_time) || 0
+      }))
+    : [];
+
+  const parsedUrl = parseUrlInfo(originalUrl || data.webpage_url || '');
+
   return {
+    kind: 'video',
     id: data.id || '',
-    url: data.webpage_url || data.original_url || '',
+    url: data.webpage_url || data.original_url || originalUrl,
+    playlistUrl: parsedUrl.playlistUrl || '',
     title: data.title || 'Bez názvu',
     uploader: data.uploader || data.channel || 'Neznámy autor',
     channel: data.channel || data.uploader || '',
@@ -139,6 +249,8 @@ function parseMediaMetadata(data) {
     uploadDate: data.upload_date || '',
     extractor: data.extractor_key || data.extractor || 'YouTube',
     qualities,
+    subtitles: extractSubtitles(data),
+    chapters,
     audioInfo: bestAudio
       ? {
           codec: bestAudio.codec,
@@ -150,15 +262,9 @@ function parseMediaMetadata(data) {
   };
 }
 
-function fetchMediaInfo(url) {
+function runYtDlpJson(args, timeoutMs = 45000) {
   return new Promise((resolve, reject) => {
-    if (!isValidUrl(url)) {
-      return reject(new Error('Zadaj platný HTTP/HTTPS odkaz na video.'));
-    }
-
     const yt = resolveYtDlp();
-    const args = ['-J', '--no-playlist', '--no-warnings', url.trim()];
-
     let stdout = '';
     let stderr = '';
 
@@ -169,21 +275,16 @@ function fetchMediaInfo(url) {
 
     const timer = setTimeout(() => {
       try { proc.kill(); } catch {}
-      reject(new Error('Načítavanie informácií o videu trvalo príliš dlho.'));
-    }, 45000);
+      reject(new Error('Načítavanie trvalo príliš dlho.'));
+    }, timeoutMs);
 
-    proc.stdout.on('data', (chunk) => {
-      stdout += chunk.toString('utf8');
-    });
-
-    proc.stderr.on('data', (chunk) => {
-      stderr += chunk.toString('utf8');
-    });
+    proc.stdout.on('data', (chunk) => { stdout += chunk.toString('utf8'); });
+    proc.stderr.on('data', (chunk) => { stderr += chunk.toString('utf8'); });
 
     proc.on('error', (err) => {
       clearTimeout(timer);
       if (err.code === 'ENOENT') {
-        return reject(new Error('yt-dlp nebolo nájdené. Prejdi do Nastavení a klikni na „Stiahnuť yt-dlp z GitHubu“.'));
+        return reject(new Error('yt-dlp nebolo nájdené. Prejdi do Nastavení a klikni na „Aktualizovať z GitHubu“.'));
       }
       reject(new Error(`Nepodarilo sa spustiť yt-dlp: ${err.message}`));
     });
@@ -192,17 +293,69 @@ function fetchMediaInfo(url) {
       clearTimeout(timer);
       if (code !== 0 || !stdout.trim()) {
         const lines = stderr.trim().split(/\r?\n/).filter(Boolean);
-        const lastError = lines.length ? lines[lines.length - 1] : 'Nepodarilo sa načítať video.';
+        const lastError = lines.length ? lines[lines.length - 1] : 'Nepodarilo sa načítať obsah.';
         return reject(new Error(lastError));
       }
       try {
-        const parsed = JSON.parse(stdout);
-        resolve(parseMediaMetadata(parsed));
+        resolve(JSON.parse(stdout));
       } catch {
         reject(new Error('Nepodarilo sa spracovať údaje z yt-dlp.'));
       }
     });
   });
+}
+
+async function fetchPlaylistInfo(url) {
+  if (!isValidUrl(url)) throw new Error('Zadaj platný HTTP/HTTPS odkaz na playlist.');
+  if (isInstalling()) await ensureEngineReady();
+  const settings = getSettings();
+  const args = applyCookieArgs(['--flat-playlist', '-J', '--no-warnings', '--playlist-end', '100', url.trim()], settings);
+  const data = await runYtDlpJson(args, 60000);
+
+  const rawEntries = Array.isArray(data.entries) ? data.entries : [];
+  const entries = rawEntries
+    .filter((e) => e && (e.id || e.url))
+    .map((e) => {
+      const id = e.id || '';
+      const entryUrl = e.url && /^https?:\/\//i.test(e.url)
+        ? e.url
+        : `https://www.youtube.com/watch?v=${encodeURIComponent(id)}`;
+      const thumb = (Array.isArray(e.thumbnails) && e.thumbnails[0] && e.thumbnails[0].url)
+        || (id ? `https://i.ytimg.com/vi/${encodeURIComponent(id)}/hqdefault.jpg` : '');
+      return {
+        id,
+        url: entryUrl,
+        title: e.title || 'Bez názvu',
+        uploader: e.uploader || e.channel || data.uploader || '',
+        duration: Number(e.duration) || 0,
+        thumbnail: thumb
+      };
+    });
+
+  return {
+    kind: 'playlist',
+    id: data.id || '',
+    url: data.webpage_url || url.trim(),
+    title: data.title || 'Playlist',
+    uploader: data.uploader || data.channel || 'YouTube',
+    entries
+  };
+}
+
+async function fetchMediaInfo(url) {
+  if (!isValidUrl(url)) throw new Error('Zadaj platný HTTP/HTTPS odkaz na video alebo playlist.');
+  if (isInstalling()) await ensureEngineReady();
+  const info = parseUrlInfo(url);
+  if (info.isPurePlaylist) {
+    return fetchPlaylistInfo(url);
+  }
+  const settings = getSettings();
+  const args = applyCookieArgs(['-J', '--no-playlist', '--no-warnings', url.trim()], settings);
+  const data = await runYtDlpJson(args, 45000);
+  if (data && data._type === 'playlist' && Array.isArray(data.entries)) {
+    return fetchPlaylistInfo(url);
+  }
+  return parseMediaMetadata(data, url.trim());
 }
 
 function buildVideoArgs(config) {
@@ -231,11 +384,8 @@ function buildVideoArgs(config) {
     }
   } else {
     let audioSel = 'ba';
-    if (audioTrack === 'aac256') {
-      audioSel = 'ba[acodec^=mp4a]/ba';
-    } else if (audioTrack === 'opus') {
-      audioSel = 'ba[acodec*=opus]/ba';
-    }
+    if (audioTrack === 'aac256') audioSel = 'ba[acodec^=mp4a]/ba';
+    else if (audioTrack === 'opus') audioSel = 'ba[acodec*=opus]/ba';
 
     if (container === 'mp4-compat') {
       const aCompat = audioTrack === 'opus' ? 'ba[acodec*=opus]/ba' : 'ba[ext=m4a]/ba';
@@ -268,31 +418,21 @@ function buildAudioArgs(config) {
   const embedMetadata = Boolean(config.embedMetadata);
 
   const args = ['-x', '--audio-format', fmt];
-  if (fmt === 'flac' || fmt === 'wav') {
-    args.push('--audio-quality', '0');
-  } else {
-    args.push('--audio-quality', bitrate);
-  }
+  if (fmt === 'flac' || fmt === 'wav') args.push('--audio-quality', '0');
+  else args.push('--audio-quality', bitrate);
 
   if (embedMetadata) {
     args.push('--add-metadata');
-    // WAV does not reliably support embedded cover art thumbnails
-    if (fmt !== 'wav') {
-      args.push('--embed-thumbnail');
-    }
+    if (fmt !== 'wav') args.push('--embed-thumbnail');
   }
-
   return args;
 }
 
 /**
- * Extensible post-processing pipeline hook for Phase 2 of NullShard Prism.
- * Future modules (AI Video Upscaling 2x/4x, 60fps interpolation,
- * Audio Denoising, LUFS Loudness Normalization & Mastering) attach here
- * without modifying the core download engine.
+ * Extensible post-processing pipeline hook for ShardPrism Studio.
+ * Future local AI Video Upscaling & Audio Enhancement attach here.
  */
 async function runPostProcessPipeline(filePath, options = {}) {
-  // Currently pass-through until Studio modules are enabled.
   void options;
   return filePath;
 }
@@ -312,70 +452,43 @@ function cleanMetric(str) {
   return t;
 }
 
-function startDownload(config, onEvent) {
-  if (!config || !isValidUrl(config.url)) {
-    throw new Error('Neplatná URL adresa.');
-  }
-
-  const outputDir = config.outputDir;
-  if (!outputDir || !fs.existsSync(outputDir)) {
-    throw new Error('Cieľový priečinok neexistuje.');
-  }
-
-  const id = crypto.randomUUID ? crypto.randomUUID() : `job-${Date.now()}-${Math.random().toString(16).slice(2)}`;
-  const mode = config.mode === 'audio' ? 'audio' : 'video';
-
-  let qualityLabel = '';
+function buildQualitySummary(config, mode) {
+  let label = '';
   if (mode === 'audio') {
     const fmtLabel = String(config.audioFormat || 'mp3').toUpperCase();
-    if (fmtLabel === 'FLAC' || fmtLabel === 'WAV') {
-      qualityLabel = `${fmtLabel} • Bezstratové`;
-    } else if (config.audioBitrate === '0') {
-      qualityLabel = `${fmtLabel} • Najlepšia VBR`;
-    } else {
-      qualityLabel = `${fmtLabel} • ${String(config.audioBitrate || '320K').replace('K', ' kbps')}`;
-    }
+    if (fmtLabel === 'FLAC' || fmtLabel === 'WAV') label = `${fmtLabel} · Bezstratové`;
+    else if (config.audioBitrate === '0') label = `${fmtLabel} · VBR`;
+    else label = `${fmtLabel} · ${String(config.audioBitrate || '320K').replace('K', ' kbps')}`;
   } else {
-    const res = config.height && config.height !== 'best' ? `${config.height}p` : 'Najlepšia kvalita';
-    const contMap = {
-      'mp4-compat': 'MP4',
-      'mp4-best': 'MP4',
-      mkv: 'MKV',
-      webm: 'WebM'
-    };
+    const res = config.height && config.height !== 'best' ? `${config.height}p` : 'Najlepšia';
+    const contMap = { 'mp4-compat': 'MP4', 'mp4-best': 'MP4', mkv: 'MKV', webm: 'WebM' };
     const cont = contMap[config.container] || 'MP4';
-    qualityLabel = `${res} • ${cont}${config.audioTrack === 'none' ? ' (bez zvuku)' : ''}`;
+    label = `${res} · ${cont}${config.audioTrack === 'none' ? ' (bez zvuku)' : ''}`;
   }
+  if (config.trimEnabled && Number.isFinite(Number(config.trimStart)) && Number.isFinite(Number(config.trimEnd))) {
+    label += ` · ${formatSec(config.trimStart)}–${formatSec(config.trimEnd)}`;
+  }
+  return label;
+}
 
-  const job = {
-    id,
-    url: config.url.trim(),
-    title: config.title || 'Načítavam…',
-    uploader: config.uploader || '',
-    thumbnail: config.thumbnail || '',
-    mode,
-    qualityLabel,
-    outputDir,
-    status: 'downloading', // 'downloading' | 'processing' | 'done' | 'error' | 'cancelled'
-    stage: 'Pripravujem sťahovanie…',
-    percent: 0,
-    speed: '',
-    eta: '',
-    filePath: '',
-    fileSize: 0,
-    error: '',
-    createdAt: new Date().toISOString()
-  };
+function emitJob(id) {
+  const job = jobsMap.get(id);
+  const cb = jobListeners.get(id);
+  if (job && cb) cb({ ...job });
+}
 
-  const emit = () => {
-    if (onEvent) onEvent({ ...job });
-  };
+function launchJob(id) {
+  const job = jobsMap.get(id);
+  const config = jobConfigs.get(id);
+  if (!job || !config || job.status !== 'queued') return;
 
+  const settings = getSettings();
+  const mode = config.mode === 'audio' ? 'audio' : 'video';
   const yt = resolveYtDlp();
   const ff = resolveFfmpeg();
   const formatArgs = mode === 'audio' ? buildAudioArgs(config) : buildVideoArgs(config);
 
-  const outputTemplate = path.join(outputDir, '%(title).150B [%(id)s].%(ext)s');
+  const outputTemplate = resolveOutputTemplate(config.outputDir, settings.filenameTemplate);
   const args = [
     ...formatArgs,
     '--no-playlist',
@@ -389,19 +502,52 @@ function startDownload(config, onEvent) {
     outputTemplate
   ];
 
+  // Subtitles (video mode only)
+  if (mode === 'video' && config.subLang && config.subLang !== 'none') {
+    args.push('--write-subs', '--write-auto-subs', '--sub-langs', String(config.subLang));
+    if (config.subMode === 'srt') {
+      args.push('--convert-subs', 'srt');
+    } else if (config.container !== 'webm') {
+      args.push('--embed-subs');
+    }
+  }
+
+  // Chapters & SponsorBlock
+  if (settings.embedChapters && mode === 'video' && config.container !== 'webm') {
+    args.push('--embed-chapters');
+  }
+  if (settings.sponsorBlock) {
+    args.push('--sponsorblock-remove', 'sponsor');
+  }
+
+  // Clip Trimming
+  if (config.trimEnabled) {
+    const start = Math.max(0, Math.floor(Number(config.trimStart) || 0));
+    const end = Math.max(start + 1, Math.floor(Number(config.trimEnd) || 0));
+    args.push('--download-sections', `*${formatSec(start)}-${formatSec(end)}`, '--force-keyframes-at-cuts');
+  }
+
+  // Browser Cookies
+  applyCookieArgs(args, settings);
+
   if (ff.source === 'managed' && fs.existsSync(ff.path)) {
-    args.push('--ffmpeg-location', path.dirname(ff.path));
+    args.push('--ffmpeg-location', ff.path);
   }
 
   args.push(job.url);
+
+  job.status = 'downloading';
+  job.stage = 'Spúšťam sťahovanie…';
+  job.percent = 0;
+  job.error = '';
+  emitJob(id);
 
   const proc = spawn(yt.path, args, {
     windowsHide: true,
     env: { ...process.env, PYTHONIOENCODING: 'utf-8' }
   });
 
-  activeJobs.set(id, { job, proc });
-  emit();
+  runningProcs.set(id, proc);
 
   let stdoutBuf = '';
   let stderrBuf = '';
@@ -424,49 +570,48 @@ function startDownload(config, onEvent) {
       const speed = cleanMetric(parts[2]);
       const eta = cleanMetric(parts[3]);
       if (pct !== null) {
-        if (pct < job.percent - 15) {
-          streamPhase += 1;
-        }
+        if (pct < job.percent - 15) streamPhase += 1;
         job.percent = pct;
       }
       job.speed = speed;
       job.eta = eta;
       job.status = 'downloading';
-      if (mode === 'audio') {
-        job.stage = 'Sťahujem zvukovú stopu…';
-      } else {
-        job.stage = streamPhase > 0 ? 'Sťahujem zvukovú stopu…' : 'Sťahujem video stopu…';
-      }
-      emit();
+      job.stage = mode === 'audio'
+        ? 'Sťahujem zvuk…'
+        : (streamPhase > 0 ? 'Sťahujem zvukovú stopu…' : 'Sťahujem video…');
+      emitJob(id);
       return;
     }
 
     if (line.startsWith('[Merger]')) {
       job.status = 'processing';
-      job.stage = 'Spájam video a zvuk cez FFmpeg…';
+      job.stage = 'Spájam cez FFmpeg…';
       job.speed = '';
       job.eta = '';
       job.percent = Math.max(job.percent, 96);
-      emit();
+      emitJob(id);
     } else if (line.startsWith('[ExtractAudio]')) {
       job.status = 'processing';
-      job.stage = 'Konvertujem zvuk cez FFmpeg…';
+      job.stage = 'Konvertujem zvuk…';
       job.speed = '';
       job.eta = '';
       job.percent = Math.max(job.percent, 94);
-      emit();
+      emitJob(id);
+    } else if (line.startsWith('[EmbedSubtitle]')) {
+      job.status = 'processing';
+      job.stage = 'Vkladám titulky…';
+      job.percent = Math.max(job.percent, 97);
+      emitJob(id);
     } else if (line.startsWith('[EmbedThumbnail]') || line.startsWith('[Metadata]')) {
       job.status = 'processing';
-      job.stage = 'Vkladám obal a metadáta…';
-      job.speed = '';
-      job.eta = '';
+      job.stage = 'Vkladám metadáta…';
       job.percent = Math.max(job.percent, 98);
-      emit();
-    } else if (line.startsWith('[VideoConvertor]') || line.startsWith('[VideoRemuxer]')) {
+      emitJob(id);
+    } else if (line.startsWith('[ModifyChapters]') || line.startsWith('[SponsorBlock]')) {
       job.status = 'processing';
-      job.stage = 'Pripravujem výsledný súbor…';
-      job.percent = Math.max(job.percent, 97);
-      emit();
+      job.stage = 'Spracovávam kapitoly…';
+      job.percent = Math.max(job.percent, 95);
+      emitJob(id);
     } else if (line.startsWith('ERROR:')) {
       lastErrorLine = line.replace(/^ERROR:\s*/, '');
     }
@@ -495,30 +640,30 @@ function startDownload(config, onEvent) {
   });
 
   proc.on('error', (err) => {
-    if (job.status === 'cancelled') return;
+    runningProcs.delete(id);
+    if (job.status === 'cancelled') return pumpQueue();
     job.status = 'error';
     job.stage = 'Chyba pri sťahovaní';
-    job.error = err.code === 'ENOENT'
-      ? 'yt-dlp nebolo nájdené. Stiahni ho v Nastaveniach.'
-      : err.message;
-    activeJobs.delete(id);
-    emit();
+    job.error = err.code === 'ENOENT' ? 'yt-dlp nebolo nájdené. Stiahni ho v Nastaveniach.' : err.message;
+    emitJob(id);
+    pumpQueue();
   });
 
   proc.on('close', async (code) => {
     if (stdoutBuf.trim()) handleLine(stdoutBuf);
     if (stderrBuf.trim()) handleLine(stderrBuf);
+    runningProcs.delete(id);
 
     if (job.status === 'cancelled') {
-      activeJobs.delete(id);
-      emit();
+      emitJob(id);
+      pumpQueue();
       return;
     }
 
     if (code === 0) {
       try {
         const processedPath = await runPostProcessPipeline(finalFilePath, config.postProcess);
-        job.filePath = processedPath || finalFilePath || outputDir;
+        job.filePath = processedPath || finalFilePath || config.outputDir;
         if (job.filePath && fs.existsSync(job.filePath)) {
           try {
             const st = fs.statSync(job.filePath);
@@ -554,41 +699,155 @@ function startDownload(config, onEvent) {
       job.error = lastErrorLine || 'Neznáma chyba počas sťahovania.';
     }
 
-    activeJobs.delete(id);
-    emit();
+    emitJob(id);
+    pumpQueue();
   });
+}
 
+function pumpQueue() {
+  const settings = getSettings();
+  const limit = Math.min(3, Math.max(1, Number(settings.maxConcurrent) || 2));
+  while (runningProcs.size < limit && pendingQueue.length > 0) {
+    const nextId = pendingQueue.shift();
+    const job = jobsMap.get(nextId);
+    if (job && job.status === 'queued') {
+      launchJob(nextId);
+    }
+  }
+}
+
+function createJob(config, onEvent) {
+  if (!config || !isValidUrl(config.url)) throw new Error('Neplatná URL adresa.');
+  const outputDir = config.outputDir || getSettings().downloadDir;
+  if (!outputDir || !fs.existsSync(outputDir)) throw new Error('Cieľový priečinok neexistuje.');
+
+  const id = crypto.randomUUID ? crypto.randomUUID() : `job-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  const mode = config.mode === 'audio' ? 'audio' : 'video';
+  const storedConfig = { ...config, outputDir, mode };
+
+  const job = {
+    id,
+    url: storedConfig.url.trim(),
+    title: storedConfig.title || 'Načítavam…',
+    uploader: storedConfig.uploader || '',
+    thumbnail: storedConfig.thumbnail || '',
+    mode,
+    qualityLabel: buildQualitySummary(storedConfig, mode),
+    outputDir,
+    status: 'queued',
+    stage: 'Čaká vo fronte…',
+    percent: 0,
+    speed: '',
+    eta: '',
+    filePath: '',
+    fileSize: 0,
+    error: '',
+    createdAt: new Date().toISOString()
+  };
+
+  jobsMap.set(id, job);
+  jobConfigs.set(id, storedConfig);
+  jobListeners.set(id, onEvent);
+  pendingQueue.push(id);
+  emitJob(id);
+  pumpQueue();
   return { ...job };
 }
 
+function startDownload(config, onEvent) {
+  return createJob(config, onEvent);
+}
+
+function queueBatch(configs, onEvent) {
+  if (!Array.isArray(configs) || !configs.length) return [];
+  const created = [];
+  for (const cfg of configs) {
+    created.push(createJob(cfg, onEvent));
+  }
+  return created;
+}
+
 function cancelDownload(jobId) {
-  const entry = activeJobs.get(jobId);
-  if (!entry) return false;
+  const job = jobsMap.get(jobId);
+  if (!job) return false;
 
-  entry.job.status = 'cancelled';
-  entry.job.stage = 'Zrušené';
-  entry.job.speed = '';
-  entry.job.eta = '';
+  const qIdx = pendingQueue.indexOf(jobId);
+  if (qIdx !== -1) pendingQueue.splice(qIdx, 1);
 
-  const proc = entry.proc;
+  job.status = 'cancelled';
+  job.stage = 'Zrušené';
+  job.speed = '';
+  job.eta = '';
+
+  const proc = runningProcs.get(jobId);
   if (proc && proc.pid) {
     if (process.platform === 'win32') {
       spawn('taskkill', ['/pid', String(proc.pid), '/T', '/F'], { windowsHide: true });
     } else {
       try { proc.kill('SIGTERM'); } catch {}
     }
+  } else {
+    emitJob(jobId);
   }
   return true;
 }
 
-function getActiveJobs() {
-  return Array.from(activeJobs.values()).map(({ job }) => ({ ...job }));
+function retryDownload(jobId, onEvent) {
+  const job = jobsMap.get(jobId);
+  const config = jobConfigs.get(jobId);
+  if (!job || !config) return null;
+  if (job.status === 'downloading' || job.status === 'processing' || job.status === 'queued') {
+    return { ...job };
+  }
+  job.status = 'queued';
+  job.stage = 'Čaká vo fronte…';
+  job.percent = 0;
+  job.speed = '';
+  job.eta = '';
+  job.error = '';
+  if (onEvent) jobListeners.set(jobId, onEvent);
+  pendingQueue.push(jobId);
+  emitJob(jobId);
+  pumpQueue();
+  return { ...job };
+}
+
+function clearFinishedJobs() {
+  for (const [id, job] of jobsMap.entries()) {
+    if (job.status === 'done' || job.status === 'error' || job.status === 'cancelled') {
+      jobsMap.delete(id);
+      jobConfigs.delete(id);
+      jobListeners.delete(id);
+    }
+  }
+  return getAllJobs();
+}
+
+function getAllJobs() {
+  return Array.from(jobsMap.values()).map((j) => ({ ...j }));
+}
+
+function getAggregateProgress() {
+  let active = 0;
+  let sum = 0;
+  for (const job of jobsMap.values()) {
+    if (job.status === 'queued' || job.status === 'downloading' || job.status === 'processing') {
+      active += 1;
+      sum += Number(job.percent) || 0;
+    }
+  }
+  return active > 0 ? Math.max(0.02, Math.min(1, sum / (active * 100))) : -1;
 }
 
 module.exports = {
   fetchMediaInfo,
+  fetchPlaylistInfo,
   startDownload,
+  queueBatch,
   cancelDownload,
-  getActiveJobs,
+  retryDownload,
+  clearFinishedJobs,
+  getAllJobs,
+  getAggregateProgress,
   parseMediaMetadata
 };

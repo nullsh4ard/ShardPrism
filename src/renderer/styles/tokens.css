@@ -71,8 +71,8 @@
   --glass-refract: rgba(252, 252, 254, 0.42);
 
   /* --- content-layer elevation: shadows, never glass ---------------------- */
-  --card-shadow:   0 1px 2px rgba(0, 0, 0, 0.05), 0 6px 20px rgba(0, 0, 0, 0.045);
-  --card-shadow-h: 0 2px 4px rgba(0, 0, 0, 0.06), 0 14px 34px rgba(0, 0, 0, 0.085);
+  --card-shadow:   0 0.5px 1px rgba(0, 0, 0, 0.06), 0 6px 20px rgba(0, 0, 0, 0.045);
+  --card-shadow-h: 0 2px 5px rgba(0, 0, 0, 0.08), 0 14px 34px rgba(0, 0, 0, 0.08);
 
   /* --- radii ---------------------------------------------------------------
      Nest these so the visual gap between an inner and outer edge stays even.
@@ -167,8 +167,8 @@
     --rim-3:         rgba(255, 255, 255, 0.20);
     --glass-refract: rgba(30, 30, 34, 0.48);
 
-    --card-shadow:   0 1px 2px rgba(0, 0, 0, 0.4), 0 6px 20px rgba(0, 0, 0, 0.3);
-    --card-shadow-h: 0 2px 4px rgba(0, 0, 0, 0.45), 0 14px 34px rgba(0, 0, 0, 0.4);
+    --card-shadow:   inset 0 0.5px 0 rgba(255, 255, 255, 0.075), 0 1px 2px rgba(0, 0, 0, 0.42), 0 8px 24px rgba(0, 0, 0, 0.32);
+    --card-shadow-h: inset 0 0.5px 0 rgba(255, 255, 255, 0.10), 0 2px 6px rgba(0, 0, 0, 0.48), 0 14px 34px rgba(0, 0, 0, 0.42);
   }
 }
 
@@ -202,8 +202,8 @@
   --rim-2: rgba(255, 255, 255, 0.06);
   --rim-3: rgba(255, 255, 255, 0.20);
   --glass-refract: rgba(30, 30, 34, 0.48);
-  --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 6px 20px rgba(0, 0, 0, 0.3);
-  --card-shadow-h: 0 2px 4px rgba(0, 0, 0, 0.45), 0 14px 34px rgba(0, 0, 0, 0.4);
+  --card-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.075), 0 1px 2px rgba(0, 0, 0, 0.42), 0 8px 24px rgba(0, 0, 0, 0.32);
+  --card-shadow-h: inset 0 0.5px 0 rgba(255, 255, 255, 0.10), 0 2px 6px rgba(0, 0, 0, 0.48), 0 14px 34px rgba(0, 0, 0, 0.42);
 }
 
 /* ============================================================================

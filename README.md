@@ -41,7 +41,7 @@ Umožňuje sťahovať YouTube videá a zvuk s presným výberom rozlíšenia, ko
 
 ## Lokálne spustenie
 
-Vyžaduje **Node.js 20+** (a voliteľne nainštalovaný `ffmpeg` na spájanie 4K videí a konverziu zvuku; `yt-dlp` si aplikácia vie stiahnuť aj sama v Nastaveniach).
+Vyžaduje **Node.js 20+**. Aplikácia si pri prvom spustení **automaticky stiahne a nainštaluje `yt-dlp` aj `FFmpeg`** z GitHubu (ak ich už nemáš v systéme) — nič netreba inštalovať ručne.
 
 ```bash
 npm install

@@ -1,10 +1,11 @@
 {
   "name": "shardprism",
   "productName": "ShardPrism",
-  "version": "1.0.0",
-  "description": "ShardPrism — Apple Liquid Glass YouTube media downloader for Windows, macOS (Intel & Apple Silicon), and Linux.",
+  "version": "1.1.0",
+  "description": "ShardPrism — Apple Liquid Glass YouTube media studio for Windows, macOS (Intel & Apple Silicon), and Linux.",
   "main": "src/main/main.js",
-  "author": "nullsh4ard",
+  "author": "nullsh4ard <nullsh4ard@users.noreply.github.com>",
+  "homepage": "https://github.com/nullsh4ard/ShardPrism",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -91,6 +92,8 @@
     },
     "linux": {
       "category": "AudioVideo",
+      "maintainer": "nullsh4ard <nullsh4ard@users.noreply.github.com>",
+      "vendor": "NullShard",
       "icon": "build/icon.png",
       "target": [
         {

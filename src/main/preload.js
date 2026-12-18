@@ -26,27 +26,36 @@ contextBridge.exposeInMainWorld('prism', {
   // Engine (yt-dlp & FFmpeg)
   getEngineStatus: () => ipcRenderer.invoke('engine:status'),
   updateYtDlp: () => ipcRenderer.invoke('engine:updateYtDlp'),
+  updateFfmpeg: () => ipcRenderer.invoke('engine:updateFfmpeg'),
+  ensureEngineReady: () => ipcRenderer.invoke('engine:ensureReady'),
 
-  // Media download & history
+  // Media download, playlists & queue
   fetchInfo: (url) => ipcRenderer.invoke('media:fetchInfo', url),
+  fetchPlaylist: (url) => ipcRenderer.invoke('media:fetchPlaylist', url),
   startDownload: (config) => ipcRenderer.invoke('media:download', config),
+  queueBatch: (configs) => ipcRenderer.invoke('media:queueBatch', configs),
   cancelDownload: (jobId) => ipcRenderer.invoke('media:cancel', jobId),
+  retryDownload: (jobId) => ipcRenderer.invoke('media:retry', jobId),
+  clearFinishedJobs: () => ipcRenderer.invoke('media:clearFinished'),
   getJobs: () => ipcRenderer.invoke('media:getJobs'),
+
+  // History & Shell
   getHistory: () => ipcRenderer.invoke('history:get'),
   removeHistoryItem: (id) => ipcRenderer.invoke('history:remove', id),
   clearHistory: () => ipcRenderer.invoke('history:clear'),
   openFile: (filePath) => ipcRenderer.invoke('shell:openFile', filePath),
   showInFolder: (filePath) => ipcRenderer.invoke('shell:showInFolder', filePath),
+  openExternal: (url) => ipcRenderer.invoke('shell:openExternal', url),
 
   // GitHub Updates
   checkUpdates: () => ipcRenderer.invoke('updates:check'),
   downloadUpdate: () => ipcRenderer.invoke('updates:download'),
   installUpdate: () => ipcRenderer.invoke('updates:install'),
-  openExternal: (url) => ipcRenderer.invoke('shell:openExternal', url),
 
   // Event subscriptions
   onJobUpdate: (cb) => subscribe('event:jobUpdate', cb),
   onUpdateStatus: (cb) => subscribe('event:updateStatus', cb),
   onEngineProgress: (cb) => subscribe('event:engineProgress', cb),
-  onMaximizeChange: (cb) => subscribe('event:maximizeChange', cb)
+  onMaximizeChange: (cb) => subscribe('event:maximizeChange', cb),
+  onWindowFocused: (cb) => subscribe('event:windowFocused', cb)
 });

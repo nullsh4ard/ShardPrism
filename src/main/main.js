@@ -7,7 +7,8 @@ const {
   dialog,
   shell,
   clipboard,
-  nativeTheme
+  nativeTheme,
+  Notification
 } = require('electron');
 
 const store = require('./store');
@@ -35,6 +36,37 @@ function applyNativeTheme(themeSetting) {
   }
   if (mainWindow && !mainWindow.isDestroyed() && process.platform !== 'darwin') {
     mainWindow.setBackgroundColor(getThemeBackgroundColor(themeSetting));
+  }
+}
+
+function handleJobEvent(job) {
+  sendToRenderer('event:jobUpdate', job);
+
+  // Sync native OS taskbar / dock progress bar
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    try {
+      const progress = downloader.getAggregateProgress();
+      mainWindow.setProgressBar(progress);
+    } catch {}
+  }
+
+  // Optional native desktop notification on completion
+  if (job && job.status === 'done') {
+    const settings = store.getSettings();
+    if (settings.notifications && Notification.isSupported()) {
+      try {
+        const n = new Notification({
+          title: 'ShardPrism · Stiahnuté',
+          body: `${job.title} (${job.qualityLabel})`
+        });
+        n.on('click', () => {
+          if (job.filePath && fs.existsSync(job.filePath)) {
+            shell.showItemInFolder(job.filePath);
+          }
+        });
+        n.show();
+      } catch {}
+    }
   }
 }
 
@@ -76,19 +108,19 @@ function createWindow() {
 
   mainWindow.once('ready-to-show', () => {
     mainWindow.show();
+    // Automatically install missing yt-dlp / FFmpeg binaries in the background
+    engine.ensureEngineReady((progress) => sendToRenderer('event:engineProgress', progress)).catch(() => {});
   });
 
+  mainWindow.on('focus', () => sendToRenderer('event:windowFocused', true));
   mainWindow.on('maximize', () => sendToRenderer('event:maximizeChange', true));
   mainWindow.on('unmaximize', () => sendToRenderer('event:maximizeChange', false));
   mainWindow.on('closed', () => {
     mainWindow = null;
   });
 
-  // Open external links safely in default browser
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https?:\/\//i.test(url)) {
-      shell.openExternal(url);
-    }
+    if (/^https?:\/\//i.test(url)) shell.openExternal(url);
     return { action: 'deny' };
   });
 }
@@ -98,21 +130,15 @@ function registerIpc() {
     event.returnValue = app.getVersion();
   });
 
-  // Window controls
-  ipcMain.on('window:minimize', () => {
-    if (mainWindow) mainWindow.minimize();
-  });
+  ipcMain.on('window:minimize', () => { if (mainWindow) mainWindow.minimize(); });
   ipcMain.on('window:maximize', () => {
     if (!mainWindow) return;
     if (mainWindow.isMaximized()) mainWindow.unmaximize();
     else mainWindow.maximize();
   });
-  ipcMain.on('window:close', () => {
-    if (mainWindow) mainWindow.close();
-  });
+  ipcMain.on('window:close', () => { if (mainWindow) mainWindow.close(); });
   ipcMain.handle('window:isMaximized', () => (mainWindow ? mainWindow.isMaximized() : false));
 
-  // Settings & dialogs
   ipcMain.handle('settings:get', () => store.getSettings());
   ipcMain.handle('settings:save', (_e, partial) => {
     const saved = store.saveSettings(partial);
@@ -132,30 +158,30 @@ function registerIpc() {
   });
   ipcMain.handle('clipboard:readText', () => clipboard.readText());
 
-  // Engine
   ipcMain.handle('engine:status', () => engine.getEngineStatus());
   ipcMain.handle('engine:updateYtDlp', () =>
-    engine.installOrUpdateYtDlp((progress) => {
-      sendToRenderer('event:engineProgress', progress);
-    })
+    engine.installOrUpdateYtDlp((progress) => sendToRenderer('event:engineProgress', progress))
+  );
+  ipcMain.handle('engine:updateFfmpeg', () =>
+    engine.installOrUpdateFfmpeg((progress) => sendToRenderer('event:engineProgress', progress))
+  );
+  ipcMain.handle('engine:ensureReady', () =>
+    engine.ensureEngineReady((progress) => sendToRenderer('event:engineProgress', progress))
   );
 
-  // Media
   ipcMain.handle('media:fetchInfo', (_e, url) => downloader.fetchMediaInfo(url));
-  ipcMain.handle('media:download', (_e, config) =>
-    downloader.startDownload(config, (job) => {
-      sendToRenderer('event:jobUpdate', job);
-    })
-  );
+  ipcMain.handle('media:fetchPlaylist', (_e, url) => downloader.fetchPlaylistInfo(url));
+  ipcMain.handle('media:download', (_e, config) => downloader.startDownload(config, handleJobEvent));
+  ipcMain.handle('media:queueBatch', (_e, configs) => downloader.queueBatch(configs, handleJobEvent));
   ipcMain.handle('media:cancel', (_e, jobId) => downloader.cancelDownload(jobId));
-  ipcMain.handle('media:getJobs', () => downloader.getActiveJobs());
+  ipcMain.handle('media:retry', (_e, jobId) => downloader.retryDownload(jobId, handleJobEvent));
+  ipcMain.handle('media:clearFinished', () => downloader.clearFinishedJobs());
+  ipcMain.handle('media:getJobs', () => downloader.getAllJobs());
 
-  // History
   ipcMain.handle('history:get', () => store.getHistory());
   ipcMain.handle('history:remove', (_e, id) => store.removeHistoryItem(id));
   ipcMain.handle('history:clear', () => store.clearHistory());
 
-  // Shell
   ipcMain.handle('shell:openFile', async (_e, filePath) => {
     if (!filePath || !fs.existsSync(filePath)) return { ok: false, error: 'Súbor už neexistuje.' };
     const err = await shell.openPath(filePath);
@@ -174,16 +200,11 @@ function registerIpc() {
     return false;
   });
 
-  // Updates
   ipcMain.handle('updates:check', () =>
-    updater.checkForUpdates((status) => {
-      sendToRenderer('event:updateStatus', status);
-    })
+    updater.checkForUpdates((status) => sendToRenderer('event:updateStatus', status))
   );
   ipcMain.handle('updates:download', () =>
-    updater.downloadUpdate((status) => {
-      sendToRenderer('event:updateStatus', status);
-    })
+    updater.downloadUpdate((status) => sendToRenderer('event:updateStatus', status))
   );
   ipcMain.handle('updates:install', () => updater.installUpdate());
 }
@@ -192,25 +213,18 @@ app.whenReady().then(() => {
   registerIpc();
   createWindow();
 
-  // Gentle background update check 3 seconds after launch
   setTimeout(() => {
     const settings = store.getSettings();
     if (settings.autoCheckUpdates) {
-      updater.checkForUpdates((status) => {
-        sendToRenderer('event:updateStatus', status);
-      }).catch(() => {});
+      updater.checkForUpdates((status) => sendToRenderer('event:updateStatus', status)).catch(() => {});
     }
   }, 3000);
 
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) {
-      createWindow();
-    }
+    if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });
 });
 
 app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') {
-    app.quit();
-  }
+  if (process.platform !== 'darwin') app.quit();
 });
