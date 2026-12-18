@@ -1,10 +1,11 @@
+const fs = require('fs');
+const path = require('path');
 const https = require('https');
-const { app } = require('electron');
+const { app, shell } = require('electron');
 const { getSettings } = require('./store');
 
-let autoUpdater = null;
-let autoUpdaterConfigured = false;
-let currentListener = null;
+let latestUpdateInfo = null;
+let downloadedFilePath = '';
 
 function compareSemver(a, b) {
   const clean = (v) => String(v || '0.0.0').replace(/^v/i, '').split('-')[0].split('.').map((n) => parseInt(n, 10) || 0);
@@ -27,15 +28,13 @@ function pickAssetForPlatform(assets) {
   const find = (pred) => assets.find((a) => a && a.name && pred(a.name.toLowerCase()));
 
   if (plat === 'win32') {
-    return find((n) => n.endsWith('.exe') && n.includes('setup')) ||
-      find((n) => n.endsWith('.exe')) ||
-      find((n) => n.endsWith('.msi'));
+    return find((n) => n.endsWith('.exe') && (n.includes('setup') || n.includes('windows'))) ||
+      find((n) => n.endsWith('.exe'));
   }
 
   if (plat === 'darwin') {
     if (arch === 'arm64') {
       return find((n) => n.includes('arm64') && n.endsWith('.dmg')) ||
-        find((n) => n.includes('arm64') && n.endsWith('.zip')) ||
         find((n) => n.endsWith('.dmg'));
     }
     return find((n) => (n.includes('x64') || n.includes('intel')) && n.endsWith('.dmg')) ||
@@ -44,8 +43,7 @@ function pickAssetForPlatform(assets) {
   }
 
   return find((n) => n.endsWith('.appimage')) ||
-    find((n) => n.endsWith('.deb')) ||
-    find((n) => n.endsWith('.tar.gz'));
+    find((n) => n.endsWith('.deb'));
 }
 
 function fetchLatestGitHubRelease(owner, repo) {
@@ -63,12 +61,8 @@ function fetchLatestGitHubRelease(owner, repo) {
         let body = '';
         res.on('data', (chunk) => { body += chunk.toString('utf8'); });
         res.on('end', () => {
-          if (res.statusCode === 404) {
-            return resolve({ notFound: true });
-          }
-          if (res.statusCode !== 200) {
-            return reject(new Error(`GitHub API vrátilo stav ${res.statusCode}.`));
-          }
+          if (res.statusCode === 404) return resolve({ notFound: true });
+          if (res.statusCode !== 200) return reject(new Error(`GitHub API vrátilo stav ${res.statusCode}.`));
           try {
             resolve({ release: JSON.parse(body) });
           } catch {
@@ -84,87 +78,59 @@ function fetchLatestGitHubRelease(owner, repo) {
   });
 }
 
-function ensureAutoUpdater(onStatus) {
-  currentListener = onStatus;
-  if (!app.isPackaged) return null;
-
-  const settings = getSettings();
-  if (!autoUpdater) {
-    try {
-      ({ autoUpdater } = require('electron-updater'));
-    } catch {
-      return null;
+function downloadFileWithRedirects(url, destPath, onProgress, redirectsLeft = 6) {
+  return new Promise((resolve, reject) => {
+    if (redirectsLeft <= 0) {
+      return reject(new Error('Príliš veľa presmerovaní pri sťahovaní aktualizácie.'));
     }
-  }
 
-  if (!autoUpdaterConfigured && autoUpdater) {
-    autoUpdaterConfigured = true;
-    autoUpdater.autoDownload = false;
-    autoUpdater.autoInstallOnAppQuit = true;
+    const req = https.get(
+      url,
+      { headers: { 'User-Agent': 'ShardPrism' } },
+      (res) => {
+        if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+          res.resume();
+          const nextUrl = new URL(res.headers.location, url).toString();
+          return resolve(downloadFileWithRedirects(nextUrl, destPath, onProgress, redirectsLeft - 1));
+        }
 
-    autoUpdater.on('update-available', (info) => {
-      if (currentListener) {
-        currentListener({
-          status: 'available',
-          currentVersion: app.getVersion(),
-          latestVersion: info.version,
-          releaseNotes: typeof info.releaseNotes === 'string' ? info.releaseNotes : '',
-          canAutoInstall: true
+        if (res.statusCode !== 200) {
+          res.resume();
+          return reject(new Error(`GitHub vrátil chybu HTTP ${res.statusCode}.`));
+        }
+
+        const total = parseInt(res.headers['content-length'] || '0', 10) || 0;
+        let received = 0;
+        const stream = fs.createWriteStream(destPath);
+
+        const fail = (err) => {
+          try { stream.destroy(); } catch {}
+          try { if (fs.existsSync(destPath)) fs.unlinkSync(destPath); } catch {}
+          reject(err);
+        };
+
+        res.on('data', (chunk) => {
+          received += chunk.length;
+          if (onProgress) {
+            const percent = total > 0 ? Math.min(99, Math.round((received / total) * 100)) : 0;
+            onProgress(percent, received, total);
+          }
         });
-      }
-    });
 
-    autoUpdater.on('update-not-available', () => {
-      if (currentListener) {
-        currentListener({
-          status: 'up-to-date',
-          currentVersion: app.getVersion(),
-          latestVersion: app.getVersion()
+        res.on('error', fail);
+        stream.on('error', fail);
+        stream.on('finish', () => {
+          stream.close(() => resolve(destPath));
         });
+        res.pipe(stream);
       }
+    );
+
+    req.setTimeout(30000, () => {
+      req.destroy(new Error('Vypršal časový limit spojenia s GitHubom.'));
     });
-
-    autoUpdater.on('download-progress', (progress) => {
-      if (currentListener) {
-        currentListener({
-          status: 'downloading',
-          percent: Math.round(progress.percent || 0),
-          bytesPerSecond: progress.bytesPerSecond || 0
-        });
-      }
-    });
-
-    autoUpdater.on('update-downloaded', (info) => {
-      if (currentListener) {
-        currentListener({
-          status: 'downloaded',
-          latestVersion: info.version,
-          canAutoInstall: true
-        });
-      }
-    });
-
-    autoUpdater.on('error', (err) => {
-      if (currentListener) {
-        currentListener({
-          status: 'error',
-          message: err.message
-        });
-      }
-    });
-  }
-
-  if (autoUpdater) {
-    try {
-      autoUpdater.setFeedURL({
-        provider: 'github',
-        owner: settings.githubOwner,
-        repo: settings.githubRepo
-      });
-    } catch {}
-  }
-
-  return autoUpdater;
+    req.on('error', reject);
+  });
 }
 
 async function checkForUpdates(onStatus) {
@@ -173,11 +139,7 @@ async function checkForUpdates(onStatus) {
   const owner = settings.githubOwner;
   const repo = settings.githubRepo;
 
-  if (onStatus) {
-    onStatus({ status: 'checking', currentVersion, owner, repo });
-  }
-
-  const updater = ensureAutoUpdater(onStatus);
+  if (onStatus) onStatus({ status: 'checking', currentVersion, owner, repo });
 
   try {
     const gh = await fetchLatestGitHubRelease(owner, repo);
@@ -198,13 +160,6 @@ async function checkForUpdates(onStatus) {
     const asset = pickAssetForPlatform(release.assets);
 
     if (compareSemver(latestVersion, currentVersion) > 0) {
-      // Trigger electron-updater metadata check when packaged for seamless auto-download
-      if (updater) {
-        try {
-          await updater.checkForUpdates();
-        } catch {}
-      }
-
       const payload = {
         status: 'available',
         currentVersion,
@@ -215,12 +170,14 @@ async function checkForUpdates(onStatus) {
         assetUrl: asset ? asset.browser_download_url : '',
         assetName: asset ? asset.name : '',
         publishedAt: release.published_at || '',
-        canAutoInstall: Boolean(updater)
+        canAutoInstall: Boolean(asset && asset.browser_download_url)
       };
+      latestUpdateInfo = payload;
       if (onStatus) onStatus(payload);
       return payload;
     }
 
+    latestUpdateInfo = null;
     const payload = {
       status: 'up-to-date',
       currentVersion,
@@ -245,20 +202,51 @@ async function checkForUpdates(onStatus) {
 }
 
 async function downloadUpdate(onStatus) {
-  const updater = ensureAutoUpdater(onStatus);
-  if (!updater) {
-    throw new Error('Automatická inštalácia je dostupná len v nainštalovanej verzii aplikácie. Stiahni súbor z GitHub Releases.');
+  if (!latestUpdateInfo || !latestUpdateInfo.assetUrl) {
+    throw new Error('Najprv skontroluj dostupnú aktualizáciu.');
   }
-  await updater.downloadUpdate();
-  return { ok: true };
+
+  const downloadsDir = app.getPath('downloads');
+  const safeName = path.basename(latestUpdateInfo.assetName || `ShardPrism-v${latestUpdateInfo.latestVersion}-installer`);
+  const targetPath = path.join(downloadsDir, safeName);
+  const tmpPath = `${targetPath}.part`;
+
+  if (onStatus) onStatus({ status: 'downloading', percent: 0 });
+
+  await downloadFileWithRedirects(latestUpdateInfo.assetUrl, tmpPath, (percent) => {
+    if (onStatus) onStatus({ status: 'downloading', percent });
+  });
+
+  if (fs.existsSync(targetPath)) {
+    fs.unlinkSync(targetPath);
+  }
+  fs.renameSync(tmpPath, targetPath);
+
+  if (process.platform === 'linux' && targetPath.toLowerCase().endsWith('.appimage')) {
+    try { fs.chmodSync(targetPath, 0o755); } catch {}
+  }
+
+  downloadedFilePath = targetPath;
+  const donePayload = {
+    status: 'downloaded',
+    latestVersion: latestUpdateInfo.latestVersion,
+    filePath: targetPath,
+    canAutoInstall: true
+  };
+  if (onStatus) onStatus(donePayload);
+  return donePayload;
 }
 
 function installUpdate() {
-  if (autoUpdater) {
-    autoUpdater.quitAndInstall(false, true);
+  if (!downloadedFilePath || !fs.existsSync(downloadedFilePath)) {
+    return false;
+  }
+  if (process.platform === 'linux' && downloadedFilePath.toLowerCase().endsWith('.appimage')) {
+    shell.showItemInFolder(downloadedFilePath);
     return true;
   }
-  return false;
+  shell.openPath(downloadedFilePath);
+  return true;
 }
 
 module.exports = {

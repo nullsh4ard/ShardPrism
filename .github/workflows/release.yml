@@ -59,10 +59,25 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Build and publish to GitHub Releases
+      - name: Build installers
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+        run: npx electron-builder ${{ matrix.target_args }} --publish never
+        shell: bash
+
+      - name: Upload installer files only to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          CSC_IDENTITY_AUTO_DISCOVERY: false
-          PUBLISH_MODE: ${{ startsWith(github.ref, 'refs/tags/v') && 'always' || 'never' }}
-        run: npx electron-builder ${{ matrix.target_args }} --publish "$PUBLISH_MODE"
+          TAG: ${{ github.ref_name }}
         shell: bash
+        run: |
+          shopt -s nullglob
+          files=(dist/*.exe dist/*.dmg dist/*.AppImage dist/*.deb)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "No installer files found in dist/"
+            ls -la dist/ || true
+            exit 1
+          fi
+          echo "Uploading clean installers: ${files[*]}"
+          gh release upload "$TAG" "${files[@]}" --repo "${{ github.repository }}" --clobber

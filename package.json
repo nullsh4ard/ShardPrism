@@ -1,7 +1,7 @@
 {
   "name": "shardprism",
   "productName": "ShardPrism",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "ShardPrism — Apple Liquid Glass YouTube media studio for Windows, macOS (Intel & Apple Silicon), and Linux.",
   "main": "src/main/main.js",
   "author": "nullsh4ard <nullsh4ard@users.noreply.github.com>",
@@ -52,14 +52,9 @@
           "arch": [
             "x64"
           ]
-        },
-        {
-          "target": "portable",
-          "arch": [
-            "x64"
-          ]
         }
       ],
+      "artifactName": "ShardPrism-${version}-Windows-x64-Setup.${ext}",
       "icon": "build/icon.png"
     },
     "nsis": {
@@ -72,17 +67,11 @@
       "gatekeeperAssess": false,
       "entitlements": "build/entitlements.mac.plist",
       "entitlementsInherit": "build/entitlements.mac.plist",
+      "artifactName": "ShardPrism-${version}-macOS-${arch}.${ext}",
       "icon": "build/icon.png",
       "target": [
         {
           "target": "dmg",
-          "arch": [
-            "arm64",
-            "x64"
-          ]
-        },
-        {
-          "target": "zip",
           "arch": [
             "arm64",
             "x64"
@@ -94,6 +83,7 @@
       "category": "AudioVideo",
       "maintainer": "nullsh4ard <nullsh4ard@users.noreply.github.com>",
       "vendor": "NullShard",
+      "artifactName": "ShardPrism-${version}-Linux-x64.${ext}",
       "icon": "build/icon.png",
       "target": [
         {
