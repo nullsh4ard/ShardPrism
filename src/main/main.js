@@ -117,16 +117,13 @@ function createTray() {
 
 function getThemeBackgroundColor(themeSetting) {
   if (themeSetting === 'light') return '#F2F2F7';
-  if (themeSetting === 'dark') return '#131316';
-  return nativeTheme.shouldUseDarkColors ? '#131316' : '#F2F2F7';
+  if (themeSetting === 'dark') return '#0B0C10';
+  return nativeTheme.shouldUseDarkColors ? '#0B0C10' : '#F2F2F7';
 }
 
 function applyNativeTheme(themeSetting) {
   if (themeSetting === 'light' || themeSetting === 'dark' || themeSetting === 'system') {
     nativeTheme.themeSource = themeSetting;
-  }
-  if (mainWindow && !mainWindow.isDestroyed() && process.platform !== 'darwin') {
-    mainWindow.setBackgroundColor(getThemeBackgroundColor(themeSetting));
   }
 }
 
@@ -183,7 +180,7 @@ function createWindow() {
     show: false,
     title: 'ShardPrism',
     icon: fs.existsSync(iconPath) ? iconPath : undefined,
-    backgroundColor: isMac ? '#00000000' : getThemeBackgroundColor(settings.theme),
+    backgroundColor: '#00000000',
     ...(isMac
       ? {
           titleBarStyle: 'hiddenInset',
@@ -192,7 +189,9 @@ function createWindow() {
           visualEffectState: 'active'
         }
       : {
-          frame: false
+          frame: false,
+          transparent: true,
+          hasShadow: false
         }),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),

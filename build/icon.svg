@@ -1,170 +1,133 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
   <defs>
-    <!-- macOS Squircle clip -->
+    <!-- macOS-safe squircle clip -->
     <clipPath id="squircle">
-      <rect x="64" y="64" width="896" height="896" rx="200" ry="200"/>
+      <rect x="56" y="56" width="912" height="912" rx="208" ry="208"/>
     </clipPath>
 
-    <!-- Deep midnight sapphire-to-indigo base -->
+    <!-- Prism silhouette clip (strictly contains internal caustic) -->
+    <clipPath id="prismClip">
+      <polygon points="512,216 774,706 250,706"/>
+    </clipPath>
+
+    <!-- Silky deep obsidian-sapphire substrate -->
     <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#0B132B"/>
-      <stop offset="48%" stop-color="#111C3D"/>
-      <stop offset="100%" stop-color="#1A1642"/>
+      <stop offset="0%" stop-color="#0E162B"/>
+      <stop offset="52%" stop-color="#0B1122"/>
+      <stop offset="100%" stop-color="#131632"/>
     </linearGradient>
 
-    <!-- Subtle top-left and bottom-right ambient glow -->
-    <radialGradient id="glowBlue" cx="24%" cy="18%" r="60%">
-      <stop offset="0%" stop-color="#2D8CFF" stop-opacity="0.42"/>
-      <stop offset="55%" stop-color="#1A4FA3" stop-opacity="0.12"/>
-      <stop offset="100%" stop-color="#0B132B" stop-opacity="0"/>
+    <!-- Restrained soft ambient bloom behind lower-center of prism -->
+    <radialGradient id="bloomBlue" cx="52%" cy="62%" r="48%">
+      <stop offset="0%" stop-color="#0A84FF" stop-opacity="0.26"/>
+      <stop offset="56%" stop-color="#0A84FF" stop-opacity="0.07"/>
+      <stop offset="100%" stop-color="#0B1122" stop-opacity="0"/>
     </radialGradient>
 
-    <radialGradient id="glowViolet" cx="82%" cy="84%" r="58%">
-      <stop offset="0%" stop-color="#7B61FF" stop-opacity="0.38"/>
-      <stop offset="55%" stop-color="#4A2FA8" stop-opacity="0.10"/>
-      <stop offset="100%" stop-color="#1A1642" stop-opacity="0"/>
+    <!-- Faint cool top-left catchlight -->
+    <radialGradient id="catchLight" cx="20%" cy="16%" r="54%">
+      <stop offset="0%" stop-color="#5AC8FA" stop-opacity="0.12"/>
+      <stop offset="60%" stop-color="#5AC8FA" stop-opacity="0.02"/>
+      <stop offset="100%" stop-color="#0E162B" stop-opacity="0"/>
     </radialGradient>
 
-    <!-- Incoming beam -->
-    <linearGradient id="inBeam" x1="0%" y1="50%" x2="100%" y2="50%">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0"/>
-      <stop offset="65%" stop-color="#E6F4FF" stop-opacity="0.65"/>
-      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.95"/>
+    <!-- Subtle internal refractive caustic sweep -->
+    <linearGradient id="causticSweep" x1="15%" y1="22%" x2="92%" y2="88%">
+      <stop offset="0%" stop-color="#7CE3FF" stop-opacity="0"/>
+      <stop offset="28%" stop-color="#7CE3FF" stop-opacity="0.58"/>
+      <stop offset="60%" stop-color="#0A84FF" stop-opacity="0.62"/>
+      <stop offset="100%" stop-color="#5E5CE6" stop-opacity="0.48"/>
     </linearGradient>
 
-    <!-- Refracted spectrum beams -->
-    <linearGradient id="beamCyan" x1="0%" y1="0%" x2="100%" y2="25%">
-      <stop offset="0%" stop-color="#64E4FF" stop-opacity="0.95"/>
-      <stop offset="60%" stop-color="#38B6FF" stop-opacity="0.55"/>
-      <stop offset="100%" stop-color="#0088FF" stop-opacity="0"/>
+    <radialGradient id="causticGlow" cx="64%" cy="66%" r="46%">
+      <stop offset="0%" stop-color="#7CE3FF" stop-opacity="0.42"/>
+      <stop offset="55%" stop-color="#0A84FF" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#5E5CE6" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- Three clean optical glass facets -->
+    <linearGradient id="faceLeft" x1="36%" y1="4%" x2="20%" y2="96%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.54"/>
+      <stop offset="48%" stop-color="#D8EFFF" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#70B8FF" stop-opacity="0.06"/>
     </linearGradient>
 
-    <linearGradient id="beamBlue" x1="0%" y1="0%" x2="100%" y2="45%">
-      <stop offset="0%" stop-color="#4DA3FF" stop-opacity="0.95"/>
-      <stop offset="58%" stop-color="#5B7CFF" stop-opacity="0.52"/>
-      <stop offset="100%" stop-color="#5B7CFF" stop-opacity="0"/>
+    <linearGradient id="faceRight" x1="38%" y1="8%" x2="92%" y2="94%">
+      <stop offset="0%" stop-color="#A0D4FF" stop-opacity="0.12"/>
+      <stop offset="54%" stop-color="#3B82F6" stop-opacity="0.20"/>
+      <stop offset="100%" stop-color="#64D2FF" stop-opacity="0.30"/>
     </linearGradient>
 
-    <linearGradient id="beamViolet" x1="0%" y1="0%" x2="100%" y2="65%">
-      <stop offset="0%" stop-color="#9B7BFF" stop-opacity="0.92"/>
-      <stop offset="55%" stop-color="#C85BFF" stop-opacity="0.44"/>
-      <stop offset="100%" stop-color="#DB34F2" stop-opacity="0"/>
+    <linearGradient id="faceBottom" x1="50%" y1="0%" x2="50%" y2="100%">
+      <stop offset="0%" stop-color="#CBEBFF" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#7CC7FF" stop-opacity="0.10"/>
     </linearGradient>
 
-    <!-- Prism glass faces -->
-    <linearGradient id="prismFill" x1="18%" y1="10%" x2="82%" y2="90%">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.52"/>
-      <stop offset="32%" stop-color="#9AD0FF" stop-opacity="0.22"/>
-      <stop offset="68%" stop-color="#4B66E8" stop-opacity="0.16"/>
-      <stop offset="100%" stop-color="#C8DCFF" stop-opacity="0.34"/>
+    <!-- Liquid Glass specular outer rim -->
+    <linearGradient id="prismRim" x1="18%" y1="6%" x2="88%" y2="94%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.92"/>
+      <stop offset="42%" stop-color="#CFE9FF" stop-opacity="0.56"/>
+      <stop offset="72%" stop-color="#8FD4FF" stop-opacity="0.48"/>
+      <stop offset="100%" stop-color="#E4F4FF" stop-opacity="0.72"/>
     </linearGradient>
 
-    <linearGradient id="prismLeft" x1="50%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.58"/>
-      <stop offset="48%" stop-color="#CFE8FF" stop-opacity="0.18"/>
-      <stop offset="100%" stop-color="#608EFF" stop-opacity="0.06"/>
-    </linearGradient>
-
-    <linearGradient id="prismRight" x1="50%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.16"/>
-      <stop offset="52%" stop-color="#7EA6FF" stop-opacity="0.12"/>
-      <stop offset="100%" stop-color="#A69BFF" stop-opacity="0.32"/>
-    </linearGradient>
-
-    <linearGradient id="prismRim" x1="15%" y1="5%" x2="85%" y2="95%">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.98"/>
-      <stop offset="45%" stop-color="#9ECBFF" stop-opacity="0.35"/>
-      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.72"/>
-    </linearGradient>
-
+    <!-- Outer squircle hairline rim -->
     <linearGradient id="outerRim" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.38"/>
-      <stop offset="45%" stop-color="#FFFFFF" stop-opacity="0.08"/>
-      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.22"/>
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.30"/>
+      <stop offset="48%" stop-color="#FFFFFF" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.16"/>
     </linearGradient>
 
-    <linearGradient id="downArrow" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.96"/>
-      <stop offset="100%" stop-color="#CDE9FF" stop-opacity="0.88"/>
-    </linearGradient>
-
-    <filter id="softGlow" x="-30%" y="-30%" width="160%" height="160%">
-      <feGaussianBlur stdDeviation="20" result="blur"/>
-      <feMerge>
-        <feMergeNode in="blur"/>
-        <feMergeNode in="SourceGraphic"/>
-      </feMerge>
+    <!-- Wide filter bounds so blurs/shadows never clip into rectangles -->
+    <filter id="iconShadow" x="-50%" y="-50%" width="200%" height="200%">
+      <feDropShadow dx="0" dy="18" stdDeviation="24" flood-color="#030712" flood-opacity="0.44"/>
     </filter>
 
-    <filter id="iconShadow" x="-15%" y="-15%" width="130%" height="130%">
-      <feDropShadow dx="0" dy="22" stdDeviation="26" flood-color="#040814" flood-opacity="0.52"/>
+    <filter id="contactBlur" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="22"/>
     </filter>
 
-    <filter id="prismShadow" x="-30%" y="-30%" width="160%" height="160%">
-      <feDropShadow dx="0" dy="24" stdDeviation="28" flood-color="#030718" flood-opacity="0.58"/>
+    <filter id="causticBlur" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="24"/>
     </filter>
   </defs>
 
-  <!-- Outer shadow wrapper -->
   <g filter="url(#iconShadow)">
     <g clip-path="url(#squircle)">
-      <!-- Background base -->
-      <rect x="64" y="64" width="896" height="896" fill="url(#bg)"/>
-      <rect x="64" y="64" width="896" height="896" fill="url(#glowBlue)"/>
-      <rect x="64" y="64" width="896" height="896" fill="url(#glowViolet)"/>
+      <!-- Background substrate -->
+      <rect x="56" y="56" width="912" height="912" fill="url(#bg)"/>
+      <rect x="56" y="56" width="912" height="912" fill="url(#bloomBlue)"/>
+      <rect x="56" y="56" width="912" height="912" fill="url(#catchLight)"/>
 
-      <!-- Subtle specular dome across upper half -->
-      <ellipse cx="512" cy="110" rx="520" ry="300" fill="#FFFFFF" opacity="0.06"/>
+      <!-- Subtle top specular dome -->
+      <ellipse cx="512" cy="86" rx="540" ry="260" fill="#FFFFFF" opacity="0.045"/>
 
-      <!-- Refracted light beams exiting the prism -->
-      <g filter="url(#softGlow)">
-        <!-- Incoming beam from left (reaches seamlessly into prism face) -->
-        <polygon points="90,478 398,468 398,498 90,492" fill="url(#inBeam)"/>
+      <!-- Soft grounded contact shadow beneath prism base -->
+      <ellipse cx="512" cy="726" rx="228" ry="28" fill="#020617" opacity="0.58" filter="url(#contactBlur)"/>
 
-        <!-- Exiting fan beams to right (flush with right prism face) -->
-        <polygon points="628,468 958,365 958,425 644,506" fill="url(#beamCyan)" opacity="0.9"/>
-        <polygon points="642,502 958,470 958,548 662,554" fill="url(#beamBlue)" opacity="0.88"/>
-        <polygon points="658,542 958,588 958,684 674,592" fill="url(#beamViolet)" opacity="0.82"/>
+      <!-- Internal refractive caustic strictly clipped to prism silhouette -->
+      <g clip-path="url(#prismClip)">
+        <polygon points="430,454 786,582 774,724 446,650" fill="url(#causticSweep)" opacity="0.92" filter="url(#causticBlur)"/>
+        <ellipse cx="614" cy="616" rx="188" ry="126" fill="url(#causticGlow)" filter="url(#causticBlur)"/>
+        <!-- Subtle inner edge sheen along upper-left bevel -->
+        <polygon points="512,216 426,448 250,706 276,706 462,456" fill="#FFFFFF" opacity="0.12"/>
       </g>
 
-      <!-- Internal refracted glow -->
-      <polygon points="390,484 630,482 652,582 378,510" fill="#FFFFFF" opacity="0.18"/>
+      <!-- Three clean optical glass facets -->
+      <polygon points="512,216 512,542 250,706" fill="url(#faceLeft)"/>
+      <polygon points="512,216 774,706 512,542" fill="url(#faceRight)"/>
+      <polygon points="250,706 512,542 774,706" fill="url(#faceBottom)"/>
 
-      <!-- Frosted crystalline triangular prism (NullShard Prism) -->
-      <g filter="url(#prismShadow)">
-        <!-- Main body -->
-        <polygon points="512,212 768,698 256,698" fill="url(#prismFill)"/>
+      <!-- Delicate optical ridge hairlines -->
+      <line x1="512" y1="216" x2="512" y2="542" stroke="#FFFFFF" stroke-opacity="0.52" stroke-width="2.5" stroke-linecap="round"/>
+      <line x1="512" y1="542" x2="250" y2="706" stroke="#FFFFFF" stroke-opacity="0.24" stroke-width="2" stroke-linecap="round"/>
+      <line x1="512" y1="542" x2="774" y2="706" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="2" stroke-linecap="round"/>
 
-        <!-- Left bevel facet catching light -->
-        <polygon points="512,212 512,566 256,698" fill="url(#prismLeft)"/>
-
-        <!-- Right bevel facet -->
-        <polygon points="512,212 768,698 512,566" fill="url(#prismRight)"/>
-
-        <!-- Bottom internal reflection facet -->
-        <polygon points="256,698 512,566 768,698" fill="#8CC5FF" opacity="0.14"/>
-
-        <!-- Razor inner ridge lines -->
-        <line x1="512" y1="212" x2="512" y2="566" stroke="#FFFFFF" stroke-opacity="0.34" stroke-width="2.5"/>
-        <line x1="512" y1="566" x2="256" y2="698" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="2"/>
-        <line x1="512" y1="566" x2="768" y2="698" stroke="#FFFFFF" stroke-opacity="0.20" stroke-width="2"/>
-
-        <!-- Crisp Liquid Glass specular rim -->
-        <polygon points="512,212 768,698 256,698" fill="none" stroke="url(#prismRim)" stroke-width="9" stroke-linejoin="round"/>
-      </g>
-
-      <!-- Minimal precision download chevron carved inside prism -->
-      <g transform="translate(512, 540)">
-        <path d="M0 -72 L0 44 M-44 4 L0 48 L44 4" fill="none" stroke="url(#downArrow)" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
-        <line x1="-54" y1="86" x2="54" y2="86" stroke="#FFFFFF" stroke-opacity="0.82" stroke-width="18" stroke-linecap="round"/>
-      </g>
-
-      <!-- Inner apex sparkle -->
-      <circle cx="512" cy="212" r="26" fill="#FFFFFF" opacity="0.22" filter="url(#softGlow)"/>
-      <circle cx="512" cy="212" r="6" fill="#FFFFFF" opacity="0.92"/>
+      <!-- Crisp Liquid Glass specular outer rim -->
+      <polygon points="512,216 774,706 250,706" fill="none" stroke="url(#prismRim)" stroke-width="6.5" stroke-linejoin="round"/>
     </g>
 
-    <!-- Subtle squircle outer rim -->
-    <rect x="65" y="65" width="894" height="894" rx="199" ry="199" fill="none" stroke="url(#outerRim)" stroke-width="3"/>
+    <!-- Outer squircle rim hairline -->
+    <rect x="57.25" y="57.25" width="909.5" height="909.5" rx="207" ry="207" fill="none" stroke="url(#outerRim)" stroke-width="2.5"/>
   </g>
 </svg>

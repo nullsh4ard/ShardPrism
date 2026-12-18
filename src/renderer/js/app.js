@@ -1399,6 +1399,17 @@
 
     bindEvents();
 
+    if (typeof prism.isMaximized === 'function') {
+      prism.isMaximized().then((isMax) => {
+        document.documentElement.classList.toggle('is-maximized', Boolean(isMax));
+      }).catch(() => {});
+    }
+    if (typeof prism.onMaximizeChange === 'function') {
+      prism.onMaximizeChange((isMax) => {
+        document.documentElement.classList.toggle('is-maximized', Boolean(isMax));
+      });
+    }
+
     const [settings, activeJobs, history] = await Promise.all([
       prism.getSettings(),
       prism.getJobs(),

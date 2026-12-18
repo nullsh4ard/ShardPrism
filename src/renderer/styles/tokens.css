@@ -69,6 +69,8 @@
   /* Tint used while refraction.js bends the backdrop. Lower than --glass so
      the bent picture shows; the blur inside the filter keeps text legible. */
   --glass-refract: rgba(252, 252, 254, 0.42);
+  --sidebar-bg:    rgba(255, 255, 255, 0.62);
+  --toolbar-bg:    rgba(242, 242, 247, 0.72);
 
   /* --- content-layer elevation: shadows, never glass ---------------------- */
   --card-shadow:   0 0.5px 1px rgba(0, 0, 0, 0.06), 0 6px 20px rgba(0, 0, 0, 0.045);
@@ -78,10 +80,10 @@
      Nest these so the visual gap between an inner and outer edge stays even.
      Apple ships ConcentricRectangle for this but publishes no formula — the
      even-gap convention below is a derived one, not an Apple specification. */
-  --r-panel: 22px;
-  --r-card:  18px;
-  --r-row:   12px;
-  --r-ctrl:  10px;
+  --r-panel: 24px;
+  --r-card:  22px;
+  --r-row:   14px;
+  --r-ctrl:  12px;
   --r-pill:  999px;
 
   /* --- type ---------------------------------------------------------------- */
@@ -126,19 +128,19 @@
    Painting everything pure black is the classic dark-mode mistake. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']):not(.light) {
-    --ground:        #131316;   /* base */
-    --ground-2:      #0B0B0D;
-    --surface:       #1D1D20;   /* elevated */
-    --surface-2:     #26262A;
+    --ground:        #0B0C10;   /* deep obsidian base */
+    --ground-2:      #07080B;
+    --surface:       #14161C;   /* elevated card */
+    --surface-2:     #1C1F27;
 
     --label:         #F5F5F7;
-    --label-2:       #9B9BA1;
-    --label-3:       #79797F;
-    --label-4:       #5A5A60;
+    --label-2:       #989AA4;
+    --label-3:       #6E717C;
+    --label-4:       #4E515C;
 
-    --separator:     rgba(255, 255, 255, 0.11);
-    --fill:          rgba(120, 120, 128, 0.24);
-    --fill-2:        rgba(120, 120, 128, 0.16);
+    --separator:     rgba(255, 255, 255, 0.075);
+    --fill:          rgba(255, 255, 255, 0.09);
+    --fill-2:        rgba(255, 255, 255, 0.055);
 
     --tint:          #0A84FF;
     --tint-hover:    #2997FF;
@@ -155,20 +157,22 @@
     --sys-purple:    #DB34F2;
     --sys-pink:      #FF375F;
 
-    --glass:         rgba(38, 38, 43, 0.72);
-    --glass-thick:   rgba(32, 32, 36, 0.94);
-    --glass-rim:     rgba(255, 255, 255, 0.22);
-    --glass-rim-2:   rgba(255, 255, 255, 0.08);
-    --glass-edge:    rgba(0, 0, 0, 0.5);
-    --glass-shadow:  0 10px 34px rgba(0, 0, 0, 0.55), 0 1px 3px rgba(0, 0, 0, 0.4);
-    --glass-sheen:   0.15;
-    --rim-1:         rgba(255, 255, 255, 0.42);
-    --rim-2:         rgba(255, 255, 255, 0.06);
-    --rim-3:         rgba(255, 255, 255, 0.20);
-    --glass-refract: rgba(30, 30, 34, 0.48);
+    --glass:         rgba(18, 20, 26, 0.76);
+    --glass-thick:   rgba(16, 18, 24, 0.95);
+    --glass-rim:     rgba(255, 255, 255, 0.12);
+    --glass-rim-2:   rgba(255, 255, 255, 0.045);
+    --glass-edge:    rgba(255, 255, 255, 0.06);
+    --glass-shadow:  0 12px 36px rgba(0, 0, 0, 0.52), 0 1px 3px rgba(0, 0, 0, 0.38);
+    --glass-sheen:   0.035;
+    --rim-1:         rgba(255, 255, 255, 0.22);
+    --rim-2:         rgba(255, 255, 255, 0.035);
+    --rim-3:         rgba(255, 255, 255, 0.11);
+    --glass-refract: rgba(16, 18, 24, 0.58);
+    --sidebar-bg:    rgba(15, 17, 23, 0.78);
+    --toolbar-bg:    rgba(11, 12, 16, 0.64);
 
-    --card-shadow:   inset 0 0.5px 0 rgba(255, 255, 255, 0.075), 0 1px 2px rgba(0, 0, 0, 0.42), 0 8px 24px rgba(0, 0, 0, 0.32);
-    --card-shadow-h: inset 0 0.5px 0 rgba(255, 255, 255, 0.10), 0 2px 6px rgba(0, 0, 0, 0.48), 0 14px 34px rgba(0, 0, 0, 0.42);
+    --card-shadow:   inset 0 0.5px 0 rgba(255, 255, 255, 0.065), 0 1px 2px rgba(0, 0, 0, 0.45), 0 8px 24px rgba(0, 0, 0, 0.28);
+    --card-shadow-h: inset 0 0.5px 0 rgba(255, 255, 255, 0.095), 0 2px 6px rgba(0, 0, 0, 0.50), 0 14px 34px rgba(0, 0, 0, 0.36);
   }
 }
 
@@ -176,13 +180,13 @@
    above — same tokens, same values. */
 :root[data-theme='dark'],
 :root.dark {
-  --ground: #131316;  --ground-2: #0B0B0D;
-  --surface: #1D1D20; --surface-2: #26262A;
-  --label: #F5F5F7;   --label-2: #9B9BA1;
-  --label-3: #79797F; --label-4: #5A5A60;
-  --separator: rgba(255, 255, 255, 0.11);
-  --fill: rgba(120, 120, 128, 0.24);
-  --fill-2: rgba(120, 120, 128, 0.16);
+  --ground: #0B0C10;  --ground-2: #07080B;
+  --surface: #14161C; --surface-2: #1C1F27;
+  --label: #F5F5F7;   --label-2: #989AA4;
+  --label-3: #6E717C; --label-4: #4E515C;
+  --separator: rgba(255, 255, 255, 0.075);
+  --fill: rgba(255, 255, 255, 0.09);
+  --fill-2: rgba(255, 255, 255, 0.055);
   --tint: #0A84FF;    --tint-hover: #2997FF;
   --tint-soft: rgba(10, 132, 255, 0.16);
   --on-tint: #FFFFFF;
@@ -191,19 +195,21 @@
   --sys-teal: #00D2E0;    --sys-blue: #0091FF;
   --sys-indigo: #6D7CFF;  --sys-purple: #DB34F2;
   --sys-pink: #FF375F;
-  --glass: rgba(38, 38, 43, 0.72);
-  --glass-thick: rgba(32, 32, 36, 0.94);
-  --glass-rim: rgba(255, 255, 255, 0.22);
-  --glass-rim-2: rgba(255, 255, 255, 0.08);
-  --glass-edge: rgba(0, 0, 0, 0.5);
-  --glass-shadow: 0 10px 34px rgba(0, 0, 0, 0.55), 0 1px 3px rgba(0, 0, 0, 0.4);
-  --glass-sheen: 0.15;
-  --rim-1: rgba(255, 255, 255, 0.42);
-  --rim-2: rgba(255, 255, 255, 0.06);
-  --rim-3: rgba(255, 255, 255, 0.20);
-  --glass-refract: rgba(30, 30, 34, 0.48);
-  --card-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.075), 0 1px 2px rgba(0, 0, 0, 0.42), 0 8px 24px rgba(0, 0, 0, 0.32);
-  --card-shadow-h: inset 0 0.5px 0 rgba(255, 255, 255, 0.10), 0 2px 6px rgba(0, 0, 0, 0.48), 0 14px 34px rgba(0, 0, 0, 0.42);
+  --glass: rgba(18, 20, 26, 0.76);
+  --glass-thick: rgba(16, 18, 24, 0.95);
+  --glass-rim: rgba(255, 255, 255, 0.12);
+  --glass-rim-2: rgba(255, 255, 255, 0.045);
+  --glass-edge: rgba(255, 255, 255, 0.06);
+  --glass-shadow: 0 12px 36px rgba(0, 0, 0, 0.52), 0 1px 3px rgba(0, 0, 0, 0.38);
+  --glass-sheen: 0.035;
+  --rim-1: rgba(255, 255, 255, 0.22);
+  --rim-2: rgba(255, 255, 255, 0.035);
+  --rim-3: rgba(255, 255, 255, 0.11);
+  --glass-refract: rgba(16, 18, 24, 0.58);
+  --sidebar-bg: rgba(15, 17, 23, 0.78);
+  --toolbar-bg: rgba(11, 12, 16, 0.64);
+  --card-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.065), 0 1px 2px rgba(0, 0, 0, 0.45), 0 8px 24px rgba(0, 0, 0, 0.28);
+  --card-shadow-h: inset 0 0.5px 0 rgba(255, 255, 255, 0.095), 0 2px 6px rgba(0, 0, 0, 0.50), 0 14px 34px rgba(0, 0, 0, 0.36);
 }
 
 /* ============================================================================
