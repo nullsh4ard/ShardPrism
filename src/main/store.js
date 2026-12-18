@@ -3,7 +3,7 @@ const path = require('path');
 const { app } = require('electron');
 
 const MAX_HISTORY = 300;
-const VALID_COOKIES = ['none', 'chrome', 'edge', 'firefox', 'brave'];
+const VALID_COOKIES = ['none', 'extension', 'file', 'firefox', 'chrome', 'edge', 'brave'];
 const VALID_TEMPLATES = ['title', 'uploader-title', 'title-id'];
 
 function getDataDir() {
@@ -41,6 +41,9 @@ function getDefaultSettings() {
     notifications: true,
     maxConcurrent: 2,
     cookiesBrowser: 'none',
+    cookiesFilePath: '',
+    extensionCookiesCount: 0,
+    runInBackground: true,
     filenameTemplate: 'title',
     defaultContainer: 'mp4-compat',
     defaultAudioFormat: 'mp3',
@@ -92,6 +95,7 @@ function saveSettings(partial) {
   }
   if (!['system', 'light', 'dark'].includes(next.theme)) next.theme = 'system';
   if (!VALID_COOKIES.includes(next.cookiesBrowser)) next.cookiesBrowser = 'none';
+  next.cookiesFilePath = String(next.cookiesFilePath || '').trim();
   if (!VALID_TEMPLATES.includes(next.filenameTemplate)) next.filenameTemplate = 'title';
   next.maxConcurrent = Math.min(3, Math.max(1, parseInt(next.maxConcurrent, 10) || 2));
   next.githubOwner = String(next.githubOwner || 'nullsh4ard').trim().replace(/[^a-zA-Z0-9-]/g, '') || 'nullsh4ard';

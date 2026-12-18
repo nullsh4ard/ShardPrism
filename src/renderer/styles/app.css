@@ -1309,6 +1309,7 @@ input { user-select: text; }
   padding: 12px 14px;
   min-height: 52px;
 }
+.settings-row.is-hidden { display: none; }
 .settings-row + .settings-row::before {
   content: '';
   position: absolute;
@@ -1318,6 +1319,18 @@ input { user-select: text; }
   height: 0.5px;
   background: var(--separator);
 }
+.settings-note {
+  display: none;
+  margin: 2px 12px 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(255, 141, 40, 0.12);
+  color: var(--label);
+  font-size: var(--t-caption-1);
+  line-height: 1.45;
+}
+.settings-note.is-visible { display: block; }
+.settings-note strong { color: var(--sys-orange); font-weight: 600; }
 .settings-leading { display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1; }
 .settings-icon { width: 18px; height: 18px; color: var(--tint); flex: none; }
 

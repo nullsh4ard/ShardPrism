@@ -5,7 +5,36 @@ const zlib = require('zlib');
 const { spawn } = require('child_process');
 const { app } = require('electron');
 
+const MIN_YTDLP_VERSION = '2026.12.01';
 let activeEnsurePromise = null;
+let cachedJsRuntime = undefined;
+
+function isVersionOlder(current, minimum) {
+  const parse = (v) => String(v || '').split('.').map((n) => parseInt(n, 10) || 0);
+  const a = parse(current);
+  const b = parse(minimum);
+  for (let i = 0; i < 3; i += 1) {
+    if ((a[i] || 0) < (b[i] || 0)) return true;
+    if ((a[i] || 0) > (b[i] || 0)) return false;
+  }
+  return false;
+}
+
+async function resolveJsRuntime() {
+  if (cachedJsRuntime !== undefined) return cachedJsRuntime;
+  const denoProbe = await probeVersion(exeName('deno'), ['--version']);
+  if (denoProbe.available) {
+    cachedJsRuntime = 'deno';
+    return cachedJsRuntime;
+  }
+  const nodeProbe = await probeVersion(exeName('node'), ['--version']);
+  if (nodeProbe.available) {
+    cachedJsRuntime = 'node';
+    return cachedJsRuntime;
+  }
+  cachedJsRuntime = null;
+  return null;
+}
 
 function getBinDir() {
   const dir = path.join(app.getPath('userData'), 'bin');
@@ -284,7 +313,9 @@ async function ensureEngineReady(onProgress) {
     };
 
     try {
-      if (!status.ytdlp.available) {
+      const needsYtDlp = !status.ytdlp.available ||
+        (status.ytdlp.source === 'system' && isVersionOlder(status.ytdlp.version, MIN_YTDLP_VERSION));
+      if (needsYtDlp) {
         await installOrUpdateYtDlp(wrap);
       }
       if (!status.ffmpeg.available) {
@@ -307,6 +338,7 @@ async function ensureEngineReady(onProgress) {
 module.exports = {
   resolveYtDlp,
   resolveFfmpeg,
+  resolveJsRuntime,
   getEngineStatus,
   installOrUpdateYtDlp,
   installOrUpdateFfmpeg,

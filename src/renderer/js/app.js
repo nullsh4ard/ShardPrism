@@ -84,6 +84,11 @@
     return /^https?:\/\/(www\.|m\.)?(youtube\.com|youtu\.be|music\.youtube\.com|vimeo\.com|twitch\.tv|soundcloud\.com)\/.+/i.test(t);
   }
 
+  function cleanError(err) {
+    const raw = (err && err.message) ? String(err.message) : String(err || 'Neznáma chyba.');
+    return raw.replace(/^Error invoking remote method '[^']+':\s*(Error:\s*)?/i, '').trim();
+  }
+
   let toastTimer = null;
   function showToast(text, kind = 'info') {
     const el = $('toast');
@@ -518,7 +523,7 @@
       showToast(`Pridaných ${created.length} videí do fronty`, 'success');
       setView('queue');
     } catch (err) {
-      showToast(err.message || 'Nepodarilo sa pridať playlist.', 'error');
+      showToast(cleanError(err) || 'Nepodarilo sa pridať playlist.', 'error');
     }
   }
 
@@ -550,7 +555,7 @@
       if (state.playlist) $('playlist-panel').classList.add('is-visible');
       else if (state.media) $('inspector').classList.add('is-visible');
       else $('welcome-stage').classList.remove('is-hidden');
-      setUrlError(err.message || 'Nepodarilo sa načítať obsah.');
+      setUrlError(cleanError(err) || 'Nepodarilo sa načítať obsah.');
     } finally {
       $('fetch-btn').disabled = false;
     }
@@ -567,7 +572,7 @@
     } catch (err) {
       $('loading-grid').classList.remove('is-visible');
       $('inspector').classList.add('is-visible');
-      setUrlError(err.message || 'Nepodarilo sa načítať playlist.');
+      setUrlError(cleanError(err) || 'Nepodarilo sa načítať playlist.');
     }
   }
 
@@ -635,7 +640,7 @@
       showToast('Pridané do fronty', 'success');
       setView('queue');
     } catch (err) {
-      showToast(err.message || 'Sťahovanie sa nepodarilo spustiť.', 'error');
+      showToast(cleanError(err) || 'Sťahovanie sa nepodarilo spustiť.', 'error');
     }
   }
 
@@ -875,6 +880,29 @@
     showToast('Priečinok uložený', 'success');
   }
 
+  function syncCookiesUi(s) {
+    const mode = (s && s.cookiesBrowser) || 'none';
+    const fp = (s && s.cookiesFilePath) || '';
+    $('setting-cookies').value = mode;
+    $('cookies-file-row').classList.toggle('is-hidden', mode !== 'file');
+    $('cookies-test-row').classList.toggle('is-hidden', mode === 'none');
+    $('cookies-file-label').textContent = fp || 'Žiadny súbor nevybraný (exportuj cez Get cookies.txt LOCALLY)';
+    const showWinWarn = prism.platform === 'win32' && ['chrome', 'edge', 'brave'].includes(mode);
+    $('cookies-win-note').classList.toggle('is-visible', showWinWarn);
+  }
+
+  async function refreshBridgeStatus() {
+    try {
+      const b = await prism.getBridgeStatus();
+      const chip = $('bridge-status-chip');
+      const sub = $('bridge-status-sub');
+      chip.textContent = b.running ? 'Aktívne' : 'Vypnuté';
+      chip.className = 'status-chip ' + (b.running ? 'is-green' : 'is-red');
+      const cookiePart = b.cookiesReady ? ` · ${b.cookiesCount} cookies synchronizovaných` : ' · čaká na prvé pripojenie rozšírenia';
+      sub.textContent = `${b.host}:${b.port}${cookiePart}`;
+    } catch {}
+  }
+
   function applySettingsToUi(s) {
     state.settings = s;
     applyTheme(s.theme);
@@ -885,7 +913,8 @@
     $('setting-chapters').checked = Boolean(s.embedChapters);
     $('setting-sponsorblock').checked = Boolean(s.sponsorBlock);
     $('setting-notifications').checked = Boolean(s.notifications);
-    $('setting-cookies').value = s.cookiesBrowser || 'none';
+    $('setting-background').checked = s.runInBackground !== false;
+    syncCookiesUi(s);
     $('gh-owner').value = s.githubOwner;
     $('gh-repo').value = s.githubRepo;
     $('auto-check-updates').checked = Boolean(s.autoCheckUpdates);
@@ -928,7 +957,22 @@
         const dlBtn = document.createElement('button');
         dlBtn.className = 'btn btn-primary btn-sm';
         dlBtn.textContent = 'Stiahnuť a pripraviť';
-        dlBtn.onclick = () => prism.downloadUpdate().catch((e) => showToast(e.message, 'error'));
+        dlBtn.onclick = async () => {
+          dlBtn.disabled = true;
+          dlBtn.textContent = 'Sťahujem…';
+          try {
+            const res = await prism.downloadUpdate();
+            if (res && res.ok === false) {
+              showToast(res.error || 'Stiahnutie aktualizácie zlyhalo.', 'error');
+              dlBtn.disabled = false;
+              dlBtn.textContent = 'Stiahnuť a pripraviť';
+            }
+          } catch (e) {
+            showToast(cleanError(e), 'error');
+            dlBtn.disabled = false;
+            dlBtn.textContent = 'Stiahnuť a pripraviť';
+          }
+        };
         boxActions.appendChild(dlBtn);
       }
       if (payload.assetUrl || payload.releaseUrl) {
@@ -954,8 +998,13 @@
       boxTitle.textContent = 'Aktualizácia je stiahnutá';
       const installBtn = document.createElement('button');
       installBtn.className = 'btn btn-primary btn-sm';
-      installBtn.textContent = 'Reštartovať a nainštalovať';
-      installBtn.onclick = () => prism.installUpdate();
+      installBtn.textContent = 'Spustiť inštalátor';
+      installBtn.onclick = async () => {
+        const res = await prism.installUpdate();
+        if (res && res.ok === false) {
+          showToast(res.error || 'Inštalátor sa nepodarilo spustiť.', 'error');
+        }
+      };
       boxActions.appendChild(installBtn);
       return;
     }
@@ -1133,8 +1182,58 @@
     $('setting-notifications').addEventListener('change', async () => {
       state.settings = await prism.saveSettings({ notifications: $('setting-notifications').checked });
     });
+    $('setting-background').addEventListener('change', async () => {
+      state.settings = await prism.saveSettings({ runInBackground: $('setting-background').checked });
+    });
+    $('open-ext-folder-btn').addEventListener('click', async () => {
+      const res = await prism.openExtensionFolder();
+      if (res && res.ok === false) showToast(res.error || 'Priečinok nebol nájdený.', 'error');
+    });
     $('setting-cookies').addEventListener('change', async () => {
       state.settings = await prism.saveSettings({ cookiesBrowser: $('setting-cookies').value });
+      syncCookiesUi(state.settings);
+      $('cookies-test-sub').textContent = 'Skontroluje funkčnosť prihlásenia cez yt-dlp';
+      $('cookies-test-sub').style.color = '';
+    });
+
+    $('pick-cookies-file-btn').addEventListener('click', async () => {
+      const res = await prism.pickCookiesFile();
+      if (!res || res.canceled) return;
+      if (!res.ok) {
+        showToast(res.error || 'Neplatný súbor cookies.txt.', 'error');
+        $('cookies-test-sub').textContent = res.error || 'Neplatný súbor cookies.txt.';
+        $('cookies-test-sub').style.color = 'var(--sys-red)';
+        return;
+      }
+      state.settings = await prism.getSettings();
+      syncCookiesUi(state.settings);
+      const ytNote = res.youtubeCookies > 0 ? `${res.youtubeCookies} YouTube záznamov` : 'bez YouTube domény';
+      $('cookies-test-sub').textContent = `Načítaných ${res.totalCookies} cookies (${ytNote})`;
+      $('cookies-test-sub').style.color = res.youtubeCookies > 0 ? 'var(--sys-green)' : 'var(--sys-orange)';
+      showToast('Súbor cookies.txt uložený', 'success');
+    });
+
+    $('test-cookies-btn').addEventListener('click', async () => {
+      const btn = $('test-cookies-btn');
+      const sub = $('cookies-test-sub');
+      btn.disabled = true;
+      btn.textContent = 'Testujem…';
+      sub.textContent = 'Overujem cookies cez yt-dlp…';
+      sub.style.color = '';
+      try {
+        const res = await prism.testCookies();
+        sub.textContent = res.message || (res.ok ? 'Cookies fungujú.' : 'Test zlyhal.');
+        sub.style.color = res.ok ? 'var(--sys-green)' : 'var(--sys-red)';
+        showToast(res.ok ? 'Cookies fungujú' : 'Cookies neprešli testom', res.ok ? 'success' : 'error');
+      } catch (err) {
+        const msg = cleanError(err);
+        sub.textContent = msg;
+        sub.style.color = 'var(--sys-red)';
+        showToast(msg, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Otestovať';
+      }
     });
 
     const saveRepo = async () => {
@@ -1156,7 +1255,7 @@
         showToast(`yt-dlp ${res.version} nainštalované`, 'success');
         await refreshEngineStatus();
       } catch (err) {
-        showToast(err.message || 'Aktualizácia yt-dlp zlyhala.', 'error');
+        showToast(cleanError(err) || 'Aktualizácia yt-dlp zlyhala.', 'error');
       } finally {
         btn.disabled = false; btn.textContent = 'Aktualizovať z GitHubu';
       }
@@ -1170,7 +1269,7 @@
         showToast(`FFmpeg ${res.version} nainštalované`, 'success');
         await refreshEngineStatus();
       } catch (err) {
-        showToast(err.message || 'Inštalácia FFmpeg zlyhala.', 'error');
+        showToast(cleanError(err) || 'Inštalácia FFmpeg zlyhala.', 'error');
       } finally {
         btn.disabled = false;
         await refreshEngineStatus();
@@ -1241,6 +1340,12 @@
       }
     });
     prism.onWindowFocused(checkClipboardHint);
+    prism.onCookiesSynced(async (info) => {
+      state.settings = await prism.getSettings();
+      syncCookiesUi(state.settings);
+      refreshBridgeStatus();
+      showToast(`Synchronizovaných ${info.count} cookies z prehliadača`, 'success');
+    });
   }
 
   async function init() {
@@ -1263,6 +1368,7 @@
     renderWelcomeRecent();
 
     await refreshEngineStatus();
+    await refreshBridgeStatus();
     await checkClipboardHint();
     refreshRefraction();
   }

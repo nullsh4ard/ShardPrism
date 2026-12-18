@@ -1,0 +1,52 @@
+{
+  "manifest_version": 3,
+  "name": "ShardPrism Connector",
+  "version": "1.2.0",
+  "description": "Pridá tlačidlo sťahovania (MP3 / MP4) priamo na YouTube a YouTube Music a automaticky synchronizuje cookies do aplikácie ShardPrism.",
+  "icons": {
+    "16": "icon.png",
+    "48": "icon.png",
+    "128": "icon.png"
+  },
+  "permissions": [
+    "cookies",
+    "activeTab"
+  ],
+  "host_permissions": [
+    "https://*.youtube.com/*",
+    "https://*.google.com/*",
+    "http://127.0.0.1:47821/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icon.png",
+      "48": "icon.png"
+    },
+    "default_title": "ShardPrism"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.youtube.com/*",
+        "https://music.youtube.com/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "css": [
+        "content.css"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "shardprism@nullshard.dev",
+      "strict_min_version": "109.0"
+    }
+  }
+}

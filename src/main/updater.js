@@ -133,6 +133,52 @@ function downloadFileWithRedirects(url, destPath, onProgress, redirectsLeft = 6)
   });
 }
 
+function buildExpectedAsset(owner, repo, tag, version) {
+  let name = '';
+  if (process.platform === 'win32') {
+    name = `ShardPrism-${version}-Windows-x64-Setup.exe`;
+  } else if (process.platform === 'darwin') {
+    name = `ShardPrism-${version}-macOS-${process.arch === 'arm64' ? 'arm64' : 'x64'}.dmg`;
+  } else {
+    name = `ShardPrism-${version}-Linux-x64.AppImage`;
+  }
+  return {
+    name,
+    browser_download_url: `https://github.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/releases/download/${encodeURIComponent(tag)}/${encodeURIComponent(name)}`
+  };
+}
+
+function fetchLatestViaWebRedirect(owner, repo) {
+  return new Promise((resolve, reject) => {
+    const webUrl = `https://github.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/releases/latest`;
+    const req = https.get(webUrl, { headers: { 'User-Agent': 'ShardPrism' } }, (res) => {
+      res.resume();
+      if (res.statusCode === 404) return resolve({ notFound: true });
+      const loc = String(res.headers.location || '');
+      const m = loc.match(/\/releases\/tag\/([^/?#]+)/i);
+      if (!m) {
+        if (loc.endsWith('/releases')) return resolve({ notFound: true });
+        return reject(new Error(`Nepodarilo sa zistiť najnovšiu verziu (HTTP ${res.statusCode}).`));
+      }
+      const tag = decodeURIComponent(m[1]);
+      const version = tag.replace(/^v/i, '');
+      const asset = buildExpectedAsset(owner, repo, tag, version);
+      resolve({
+        viaFallback: true,
+        release: {
+          tag_name: tag,
+          name: `ShardPrism ${tag}`,
+          html_url: `https://github.com/${owner}/${repo}/releases/tag/${encodeURIComponent(tag)}`,
+          body: `Nová verzia ShardPrism ${tag} je pripravená na stiahnutie z GitHub Releases.`,
+          assets: [asset]
+        }
+      });
+    });
+    req.setTimeout(12000, () => req.destroy(new Error('Vypršal časový limit spojenia s GitHubom.')));
+    req.on('error', reject);
+  });
+}
+
 async function checkForUpdates(onStatus) {
   const settings = getSettings();
   const currentVersion = app.getVersion();
@@ -142,7 +188,13 @@ async function checkForUpdates(onStatus) {
   if (onStatus) onStatus({ status: 'checking', currentVersion, owner, repo });
 
   try {
-    const gh = await fetchLatestGitHubRelease(owner, repo);
+    let gh;
+    try {
+      gh = await fetchLatestGitHubRelease(owner, repo);
+    } catch {
+      // Rate-limit-free fallback when api.github.com returns 403 / 429 or transient errors
+      gh = await fetchLatestViaWebRedirect(owner, repo);
+    }
     if (gh.notFound) {
       const payload = {
         status: 'no-release',
@@ -203,7 +255,9 @@ async function checkForUpdates(onStatus) {
 
 async function downloadUpdate(onStatus) {
   if (!latestUpdateInfo || !latestUpdateInfo.assetUrl) {
-    throw new Error('Najprv skontroluj dostupnú aktualizáciu.');
+    const message = 'Najprv skontroluj dostupnú aktualizáciu.';
+    if (onStatus) onStatus({ status: 'error', message });
+    return { ok: false, error: message };
   }
 
   const downloadsDir = app.getPath('downloads');
@@ -211,42 +265,56 @@ async function downloadUpdate(onStatus) {
   const targetPath = path.join(downloadsDir, safeName);
   const tmpPath = `${targetPath}.part`;
 
-  if (onStatus) onStatus({ status: 'downloading', percent: 0 });
+  try {
+    if (onStatus) onStatus({ status: 'downloading', percent: 0 });
 
-  await downloadFileWithRedirects(latestUpdateInfo.assetUrl, tmpPath, (percent) => {
-    if (onStatus) onStatus({ status: 'downloading', percent });
-  });
+    await downloadFileWithRedirects(latestUpdateInfo.assetUrl, tmpPath, (percent) => {
+      if (onStatus) onStatus({ status: 'downloading', percent });
+    });
 
-  if (fs.existsSync(targetPath)) {
-    fs.unlinkSync(targetPath);
+    if (fs.existsSync(targetPath)) {
+      fs.unlinkSync(targetPath);
+    }
+    fs.renameSync(tmpPath, targetPath);
+
+    if (process.platform === 'linux' && targetPath.toLowerCase().endsWith('.appimage')) {
+      try { fs.chmodSync(targetPath, 0o755); } catch {}
+    }
+
+    downloadedFilePath = targetPath;
+    const donePayload = {
+      ok: true,
+      status: 'downloaded',
+      latestVersion: latestUpdateInfo.latestVersion,
+      filePath: targetPath,
+      canAutoInstall: true
+    };
+    if (onStatus) onStatus(donePayload);
+    return donePayload;
+  } catch (err) {
+    try { if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath); } catch {}
+    const message = err.message || 'Stiahnutie aktualizácie zlyhalo.';
+    if (onStatus) onStatus({ status: 'error', message });
+    return { ok: false, error: message };
   }
-  fs.renameSync(tmpPath, targetPath);
-
-  if (process.platform === 'linux' && targetPath.toLowerCase().endsWith('.appimage')) {
-    try { fs.chmodSync(targetPath, 0o755); } catch {}
-  }
-
-  downloadedFilePath = targetPath;
-  const donePayload = {
-    status: 'downloaded',
-    latestVersion: latestUpdateInfo.latestVersion,
-    filePath: targetPath,
-    canAutoInstall: true
-  };
-  if (onStatus) onStatus(donePayload);
-  return donePayload;
 }
 
-function installUpdate() {
+async function installUpdate() {
   if (!downloadedFilePath || !fs.existsSync(downloadedFilePath)) {
-    return false;
+    return { ok: false, error: 'Inštalačný súbor nebol nájdený.' };
   }
   if (process.platform === 'linux' && downloadedFilePath.toLowerCase().endsWith('.appimage')) {
     shell.showItemInFolder(downloadedFilePath);
-    return true;
+    return { ok: true };
   }
-  shell.openPath(downloadedFilePath);
-  return true;
+  const err = await shell.openPath(downloadedFilePath);
+  if (err) {
+    return { ok: false, error: err };
+  }
+  if (process.platform === 'win32') {
+    setTimeout(() => app.quit(), 400);
+  }
+  return { ok: true };
 }
 
 module.exports = {

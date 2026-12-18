@@ -618,10 +618,47 @@
                     </svg>
                     <div class="ctrl-row-text">
                       <span class="ctrl-row-title">Notifikácie po dokončení</span>
-                      <span class="ctrl-row-sub">Systémové upozornenie pri dokončení súboru</span>
+                      <span class="ctrl-row-sub">Pri chybe sa notifikácia zobrazí vždy</span>
                     </div>
                   </div>
                   <label class="switch"><input type="checkbox" id="setting-notifications" checked><span class="switch-track"></span></label>
+                </div>
+
+                <div class="settings-row">
+                  <div class="settings-leading">
+                    <svg class="settings-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                      <rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 20h8"/>
+                    </svg>
+                    <div class="ctrl-row-text">
+                      <span class="ctrl-row-title">Bežať na pozadí (System Tray)</span>
+                      <span class="ctrl-row-sub">Zavretím okna zostane ShardPrism aktívny pre rozšírenie</span>
+                    </div>
+                  </div>
+                  <label class="switch"><input type="checkbox" id="setting-background" checked><span class="switch-track"></span></label>
+                </div>
+              </div>
+            </div>
+
+            <div class="settings-group">
+              <div class="section-title">Rozšírenie prehliadača</div>
+              <div class="card settings-card">
+                <div class="settings-row">
+                  <div class="settings-leading">
+                    <svg class="settings-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                      <circle cx="12" cy="12" r="9"/><path d="M2 12h20M12 2a14 14 0 0 1 0 20M12 2a14 14 0 0 0 0 20"/>
+                    </svg>
+                    <div class="ctrl-row-text">
+                      <span class="ctrl-row-title">ShardPrism Connector (Chrome / Edge / Brave / Firefox)</span>
+                      <span class="ctrl-row-sub tnum" id="bridge-status-sub">127.0.0.1:47821 · Kontrolujem…</span>
+                    </div>
+                  </div>
+                  <div style="display:flex;align-items:center;gap:8px">
+                    <span class="status-chip is-green" id="bridge-status-chip">Aktívne</span>
+                    <button class="btn btn-secondary btn-sm" id="open-ext-folder-btn" type="button">Otvoriť priečinok</button>
+                  </div>
+                </div>
+                <div class="settings-note is-visible" style="background:var(--surface-2);color:var(--label-2);margin-top:0">
+                  V prehliadači otvor <strong style="color:var(--label)">chrome://extensions</strong> (alebo <strong style="color:var(--label)">edge://extensions</strong>), zapni <strong style="color:var(--label)">Režim vývojára</strong> a klikni na <strong style="color:var(--label)">Načítať rozbalené</strong> → vyber priečinok rozšírenia. Pridá tlačidlo sťahovania (MP3 / MP4) na YouTube a YouTube Music a automaticky synchronizuje cookies.
                 </div>
               </div>
             </div>
@@ -635,17 +672,49 @@
                       <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
                     </svg>
                     <div class="ctrl-row-text">
-                      <span class="ctrl-row-title">Cookies z prehliadača</span>
+                      <span class="ctrl-row-title">Zdroj cookies</span>
                       <span class="ctrl-row-sub">Pre vekovo obmedzené alebo členské videá</span>
                     </div>
                   </div>
-                  <select class="apple-select" id="setting-cookies" style="min-width:150px">
+                  <select class="apple-select" id="setting-cookies" style="min-width:210px">
                     <option value="none">Nepoužívať</option>
+                    <option value="extension">Rozšírenie (automatické)</option>
+                    <option value="file">Súbor cookies.txt</option>
+                    <option value="firefox">Firefox</option>
                     <option value="chrome">Chrome</option>
                     <option value="edge">Edge</option>
-                    <option value="firefox">Firefox</option>
                     <option value="brave">Brave</option>
                   </select>
+                </div>
+
+                <div class="settings-note" id="cookies-win-note">
+                  <strong>Windows obmedzenie:</strong> Chrome, Edge a Brave šifrujú a zamykajú cookies (DPAPI), takže ich yt-dlp nevie priamo prečítať. Odporúčame prepnúť na <strong>Súbor cookies.txt</strong> (export z rozšírenia <em>Get cookies.txt LOCALLY</em>) alebo použiť <strong>Firefox</strong>.
+                </div>
+
+                <div class="settings-row is-hidden" id="cookies-file-row">
+                  <div class="settings-leading">
+                    <svg class="settings-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/>
+                    </svg>
+                    <div class="ctrl-row-text">
+                      <span class="ctrl-row-title">Súbor cookies.txt</span>
+                      <span class="ctrl-row-sub" id="cookies-file-label">Žiadny súbor nevybraný</span>
+                    </div>
+                  </div>
+                  <button class="btn btn-secondary btn-sm" id="pick-cookies-file-btn" type="button">Vybrať súbor</button>
+                </div>
+
+                <div class="settings-row is-hidden" id="cookies-test-row">
+                  <div class="settings-leading">
+                    <svg class="settings-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="9"/>
+                    </svg>
+                    <div class="ctrl-row-text">
+                      <span class="ctrl-row-title">Overenie cookies</span>
+                      <span class="ctrl-row-sub" id="cookies-test-sub">Skontroluje funkčnosť prihlásenia cez yt-dlp</span>
+                    </div>
+                  </div>
+                  <button class="btn btn-secondary btn-sm" id="test-cookies-btn" type="button">Otestovať</button>
                 </div>
               </div>
             </div>

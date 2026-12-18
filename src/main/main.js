@@ -3,6 +3,9 @@ const fs = require('fs');
 const {
   app,
   BrowserWindow,
+  Tray,
+  Menu,
+  nativeImage,
   ipcMain,
   dialog,
   shell,
@@ -15,13 +18,97 @@ const store = require('./store');
 const engine = require('./engine');
 const downloader = require('./downloader');
 const updater = require('./updater');
+const bridge = require('./bridge');
 
 let mainWindow = null;
+let tray = null;
+let isQuitting = false;
 
 function sendToRenderer(channel, payload) {
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send(channel, payload);
   }
+}
+
+function getIconPath() {
+  return path.join(__dirname, '..', '..', 'build', 'icon.png');
+}
+
+function getExtensionDir() {
+  if (app.isPackaged) {
+    const packaged = path.join(process.resourcesPath, 'extension');
+    if (fs.existsSync(packaged)) return packaged;
+  }
+  return path.join(__dirname, '..', '..', 'extension');
+}
+
+function showWindow() {
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    createWindow();
+    return;
+  }
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+}
+
+function showOsNotification(title, body, onClick) {
+  if (!Notification.isSupported()) return;
+  try {
+    const n = new Notification({
+      title,
+      body,
+      icon: fs.existsSync(getIconPath()) ? getIconPath() : undefined
+    });
+    if (onClick) n.on('click', onClick);
+    n.show();
+  } catch {}
+}
+
+function getActiveJobCount() {
+  return downloader.getAllJobs().filter(
+    (j) => j.status === 'queued' || j.status === 'downloading' || j.status === 'processing'
+  ).length;
+}
+
+function updateTrayMenu() {
+  if (!tray) return;
+  const active = getActiveJobCount();
+  tray.setToolTip(active > 0 ? `ShardPrism · Sťahujem (${active})` : 'ShardPrism · Beží na pozadí');
+  const menu = Menu.buildFromTemplate([
+    { label: 'Otvoriť ShardPrism', click: showWindow },
+    { label: active > 0 ? `Aktívne sťahovania: ${active}` : 'Žiadne aktívne sťahovania', enabled: false },
+    { type: 'separator' },
+    {
+      label: 'Otvoriť priečinok rozšírenia',
+      click: () => {
+        const dir = getExtensionDir();
+        if (fs.existsSync(dir)) shell.openPath(dir);
+      }
+    },
+    { type: 'separator' },
+    {
+      label: 'Ukončiť ShardPrism',
+      click: () => {
+        isQuitting = true;
+        app.quit();
+      }
+    }
+  ]);
+  tray.setContextMenu(menu);
+}
+
+function createTray() {
+  if (tray) return;
+  const iconPath = getIconPath();
+  let img = nativeImage.createEmpty();
+  if (fs.existsSync(iconPath)) {
+    img = nativeImage.createFromPath(iconPath).resize({ width: 18, height: 18 });
+  }
+  tray = new Tray(img);
+  tray.on('click', showWindow);
+  tray.on('double-click', showWindow);
+  updateTrayMenu();
 }
 
 function getThemeBackgroundColor(themeSetting) {
@@ -41,31 +128,38 @@ function applyNativeTheme(themeSetting) {
 
 function handleJobEvent(job) {
   sendToRenderer('event:jobUpdate', job);
+  updateTrayMenu();
 
-  // Sync native OS taskbar / dock progress bar
   if (mainWindow && !mainWindow.isDestroyed()) {
     try {
-      const progress = downloader.getAggregateProgress();
-      mainWindow.setProgressBar(progress);
+      mainWindow.setProgressBar(downloader.getAggregateProgress());
     } catch {}
   }
 
-  // Optional native desktop notification on completion
+  // Always notify the OS on download error so background queue failures are never silent
+  if (job && job.status === 'error') {
+    const errText = job.error || 'Sťahovanie zlyhalo.';
+    showOsNotification(
+      'ShardPrism · Chyba sťahovania',
+      `${job.title}: ${errText}`,
+      showWindow
+    );
+    return;
+  }
+
+  // Completion notification only when user keeps notifications enabled
   if (job && job.status === 'done') {
     const settings = store.getSettings();
-    if (settings.notifications && Notification.isSupported()) {
-      try {
-        const n = new Notification({
-          title: 'ShardPrism · Stiahnuté',
-          body: `${job.title} (${job.qualityLabel})`
-        });
-        n.on('click', () => {
+    if (settings.notifications) {
+      showOsNotification(
+        'ShardPrism · Stiahnuté',
+        `${job.title} (${job.qualityLabel})`,
+        () => {
           if (job.filePath && fs.existsSync(job.filePath)) {
             shell.showItemInFolder(job.filePath);
           }
-        });
-        n.show();
-      } catch {}
+        }
+      );
     }
   }
 }
@@ -75,7 +169,7 @@ function createWindow() {
   applyNativeTheme(settings.theme);
 
   const isMac = process.platform === 'darwin';
-  const iconPath = path.join(__dirname, '..', '..', 'build', 'icon.png');
+  const iconPath = getIconPath();
 
   mainWindow = new BrowserWindow({
     width: 1120,
@@ -108,8 +202,15 @@ function createWindow() {
 
   mainWindow.once('ready-to-show', () => {
     mainWindow.show();
-    // Automatically install missing yt-dlp / FFmpeg binaries in the background
     engine.ensureEngineReady((progress) => sendToRenderer('event:engineProgress', progress)).catch(() => {});
+  });
+
+  mainWindow.on('close', (event) => {
+    if (!isQuitting && store.getSettings().runInBackground) {
+      event.preventDefault();
+      mainWindow.hide();
+      return;
+    }
   });
 
   mainWindow.on('focus', () => sendToRenderer('event:windowFocused', true));
@@ -136,7 +237,14 @@ function registerIpc() {
     if (mainWindow.isMaximized()) mainWindow.unmaximize();
     else mainWindow.maximize();
   });
-  ipcMain.on('window:close', () => { if (mainWindow) mainWindow.close(); });
+  ipcMain.on('window:close', () => {
+    if (!mainWindow) return;
+    if (!isQuitting && store.getSettings().runInBackground) {
+      mainWindow.hide();
+    } else {
+      mainWindow.close();
+    }
+  });
   ipcMain.handle('window:isMaximized', () => (mainWindow ? mainWindow.isMaximized() : false));
 
   ipcMain.handle('settings:get', () => store.getSettings());
@@ -156,9 +264,24 @@ function registerIpc() {
     if (res.canceled || !res.filePaths.length) return null;
     return res.filePaths[0];
   });
+  ipcMain.handle('dialog:pickCookiesFile', async () => {
+    if (!mainWindow) return { ok: false, canceled: true };
+    const res = await dialog.showOpenDialog(mainWindow, {
+      title: 'Vyber súbor cookies.txt (Netscape formát)',
+      filters: [{ name: 'Cookies súbor', extensions: ['txt'] }],
+      properties: ['openFile']
+    });
+    if (res.canceled || !res.filePaths.length) return { ok: false, canceled: true };
+    const fp = res.filePaths[0];
+    const check = downloader.validateCookiesFile(fp);
+    if (!check.ok) return check;
+    store.saveSettings({ cookiesBrowser: 'file', cookiesFilePath: fp });
+    return check;
+  });
   ipcMain.handle('clipboard:readText', () => clipboard.readText());
 
   ipcMain.handle('engine:status', () => engine.getEngineStatus());
+  ipcMain.handle('engine:testCookies', () => downloader.testCookies());
   ipcMain.handle('engine:updateYtDlp', () =>
     engine.installOrUpdateYtDlp((progress) => sendToRenderer('event:engineProgress', progress))
   );
@@ -168,6 +291,14 @@ function registerIpc() {
   ipcMain.handle('engine:ensureReady', () =>
     engine.ensureEngineReady((progress) => sendToRenderer('event:engineProgress', progress))
   );
+
+  ipcMain.handle('bridge:status', () => bridge.getBridgeStatus());
+  ipcMain.handle('bridge:openExtensionFolder', async () => {
+    const dir = getExtensionDir();
+    if (!fs.existsSync(dir)) return { ok: false, error: 'Priečinok rozšírenia nebol nájdený.' };
+    const err = await shell.openPath(dir);
+    return err ? { ok: false, error: err } : { ok: true, dir };
+  });
 
   ipcMain.handle('media:fetchInfo', (_e, url) => downloader.fetchMediaInfo(url));
   ipcMain.handle('media:fetchPlaylist', (_e, url) => downloader.fetchPlaylistInfo(url));
@@ -209,22 +340,46 @@ function registerIpc() {
   ipcMain.handle('updates:install', () => updater.installUpdate());
 }
 
-app.whenReady().then(() => {
-  registerIpc();
-  createWindow();
+if (process.platform === 'win32') {
+  app.setAppUserModelId('ShardPrism');
+}
 
-  setTimeout(() => {
-    const settings = store.getSettings();
-    if (settings.autoCheckUpdates) {
-      updater.checkForUpdates((status) => sendToRenderer('event:updateStatus', status)).catch(() => {});
-    }
-  }, 3000);
+// Enforce single instance so launching while minimized to tray focuses existing app
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) {
+  app.quit();
+} else {
+  app.on('second-instance', showWindow);
 
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  app.whenReady().then(() => {
+    registerIpc();
+    createWindow();
+    createTray();
+
+    bridge.startBridge({
+      onJobEvent: handleJobEvent,
+      onCookiesSynced: (info) => sendToRenderer('event:cookiesSynced', info),
+      onError: (title, message) => showOsNotification(title, message, showWindow)
+    });
+
+    setTimeout(() => {
+      const settings = store.getSettings();
+      if (settings.autoCheckUpdates) {
+        updater.checkForUpdates((status) => sendToRenderer('event:updateStatus', status)).catch(() => {});
+      }
+    }, 3000);
+
+    app.on('activate', showWindow);
   });
+}
+
+app.on('before-quit', () => {
+  isQuitting = true;
+  bridge.stopBridge();
 });
 
 app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit();
+  if (process.platform !== 'darwin' && !store.getSettings().runInBackground) {
+    app.quit();
+  }
 });

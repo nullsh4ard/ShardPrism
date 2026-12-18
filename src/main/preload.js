@@ -21,6 +21,7 @@ contextBridge.exposeInMainWorld('prism', {
   getSettings: () => ipcRenderer.invoke('settings:get'),
   saveSettings: (partial) => ipcRenderer.invoke('settings:save', partial),
   pickFolder: () => ipcRenderer.invoke('dialog:pickFolder'),
+  pickCookiesFile: () => ipcRenderer.invoke('dialog:pickCookiesFile'),
   readClipboard: () => ipcRenderer.invoke('clipboard:readText'),
 
   // Engine (yt-dlp & FFmpeg)
@@ -28,6 +29,11 @@ contextBridge.exposeInMainWorld('prism', {
   updateYtDlp: () => ipcRenderer.invoke('engine:updateYtDlp'),
   updateFfmpeg: () => ipcRenderer.invoke('engine:updateFfmpeg'),
   ensureEngineReady: () => ipcRenderer.invoke('engine:ensureReady'),
+  testCookies: () => ipcRenderer.invoke('engine:testCookies'),
+
+  // Browser Extension Bridge
+  getBridgeStatus: () => ipcRenderer.invoke('bridge:status'),
+  openExtensionFolder: () => ipcRenderer.invoke('bridge:openExtensionFolder'),
 
   // Media download, playlists & queue
   fetchInfo: (url) => ipcRenderer.invoke('media:fetchInfo', url),
@@ -57,5 +63,6 @@ contextBridge.exposeInMainWorld('prism', {
   onUpdateStatus: (cb) => subscribe('event:updateStatus', cb),
   onEngineProgress: (cb) => subscribe('event:engineProgress', cb),
   onMaximizeChange: (cb) => subscribe('event:maximizeChange', cb),
-  onWindowFocused: (cb) => subscribe('event:windowFocused', cb)
+  onWindowFocused: (cb) => subscribe('event:windowFocused', cb),
+  onCookiesSynced: (cb) => subscribe('event:cookiesSynced', cb)
 });

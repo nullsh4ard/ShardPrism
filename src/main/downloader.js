@@ -2,7 +2,8 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { spawn } = require('child_process');
-const { resolveYtDlp, resolveFfmpeg, ensureEngineReady, isInstalling } = require('./engine');
+const { app } = require('electron');
+const { resolveYtDlp, resolveFfmpeg, resolveJsRuntime, ensureEngineReady, isInstalling } = require('./engine');
 const { addHistoryItem, getSettings } = require('./store');
 
 const jobsMap = new Map();       // id -> job object
@@ -88,12 +89,148 @@ function formatSec(sec) {
     : `${m}:${String(rem).padStart(2, '0')}`;
 }
 
+function formatYtDlpError(rawLine) {
+  const s = String(rawLine || '').trim();
+  if (!s) return 'Neznáma chyba pri spracovaní videa.';
+  if (/Could not copy .* cookie database/i.test(s)) {
+    return 'Prehliadač má zamknutú databázu cookies (je otvorený). Na Windowse prepni v Nastaveniach → Prístup a účet na „Súbor cookies.txt“ alebo „Firefox“.';
+  }
+  if (/Failed to decrypt with DPAPI/i.test(s) || /DPAPI/i.test(s)) {
+    return 'Chrome/Edge/Brave na Windowse šifrujú cookies (DPAPI) a yt-dlp ich nevie priamo prečítať. V Nastaveniach → Prístup a účet prepni na „Súbor cookies.txt“ alebo „Firefox“.';
+  }
+  if (/could not find .* cookies database/i.test(s)) {
+    return 'Databáza cookies pre vybraný prehliadač nebola nájdená. Skontroluj Nastavenia → Prístup a účet.';
+  }
+  if (/Sign in to confirm you'?re not a bot/i.test(s)) {
+    return 'YouTube vyžaduje prihlásenie (ochrana proti botom). V Nastaveniach → Prístup a účet vyber „Rozšírenie (automatické)“, „Súbor cookies.txt“ alebo „Firefox“.';
+  }
+  if (/Requested format is not available/i.test(s)) {
+    return 'YouTube pre toto video nevrátil dostupný formát (často spôsobené zastaraným yt-dlp alebo expirovanými cookies). Aktualizuj yt-dlp v Nastaveniach → Jadro a zosynchronizuj cookies.';
+  }
+  return s.replace(/^ERROR:\s*/i, '');
+}
+
+async function applyYtRuntimeArgs(args, settings) {
+  const jsRuntime = await resolveJsRuntime();
+  if (jsRuntime) {
+    args.push('--js-runtimes', jsRuntime, '--remote-components', 'ejs:github');
+  }
+  if (settings && settings.cookiesBrowser && settings.cookiesBrowser !== 'none') {
+    args.push('--extractor-args', 'youtube:player_client=web_safari,mweb,web');
+  }
+  return args;
+}
+
+function getExtensionCookiesPath() {
+  return path.join(app.getPath('userData'), 'extension-cookies.txt');
+}
+
 function applyCookieArgs(args, settings) {
   const b = settings && settings.cookiesBrowser;
-  if (b && b !== 'none' && ['chrome', 'edge', 'firefox', 'brave'].includes(b)) {
+  if (!b || b === 'none') return args;
+  if (b === 'extension') {
+    const extPath = getExtensionCookiesPath();
+    if (fs.existsSync(extPath)) {
+      args.push('--cookies', extPath);
+    }
+    return args;
+  }
+  if (b === 'file') {
+    const fp = String(settings.cookiesFilePath || '').trim();
+    if (!fp || !fs.existsSync(fp)) {
+      throw new Error('Vyber platný súbor cookies.txt v Nastaveniach → Prístup a účet.');
+    }
+    args.push('--cookies', fp);
+    return args;
+  }
+  if (['chrome', 'edge', 'firefox', 'brave'].includes(b)) {
     args.push('--cookies-from-browser', b);
   }
   return args;
+}
+
+function validateCookiesFile(filePath) {
+  try {
+    if (!filePath || !fs.existsSync(filePath)) {
+      return { ok: false, error: 'Vybraný súbor neexistuje.' };
+    }
+    const content = fs.readFileSync(filePath, 'utf8');
+    const lines = content.split(/\r?\n/);
+    let totalCookies = 0;
+    let youtubeCookies = 0;
+    for (const raw of lines) {
+      const line = raw.trim();
+      if (!line) continue;
+      if (line.startsWith('#') && !line.startsWith('#HttpOnly_')) continue;
+      const normalized = line.startsWith('#HttpOnly_') ? line.slice('#HttpOnly_'.length) : line;
+      const parts = normalized.split('\t');
+      if (parts.length >= 7) {
+        totalCookies += 1;
+        if (/(youtube\.com|youtu\.be|google\.com)/i.test(parts[0])) {
+          youtubeCookies += 1;
+        }
+      }
+    }
+    if (totalCookies === 0) {
+      return { ok: false, error: 'Súbor nevyzerá ako platný Netscape cookies.txt (použi rozšírenie „Get cookies.txt LOCALLY“).' };
+    }
+    return { ok: true, filePath, totalCookies, youtubeCookies };
+  } catch (err) {
+    return { ok: false, error: `Nepodarilo sa prečítať súbor: ${err.message}` };
+  }
+}
+
+function testCookies() {
+  return new Promise(async (resolve) => {
+    const settings = getSettings();
+    if (!settings.cookiesBrowser || settings.cookiesBrowser === 'none') {
+      return resolve({ ok: true, message: 'Cookies sú vypnuté.' });
+    }
+    let cookieArgs = [];
+    try {
+      applyCookieArgs(cookieArgs, settings);
+      await applyYtRuntimeArgs(cookieArgs, settings);
+    } catch (err) {
+      return resolve({ ok: false, message: err.message });
+    }
+
+    const yt = resolveYtDlp();
+    const args = [...cookieArgs, '--simulate', '--no-warnings', 'https://www.youtube.com/watch?v=jNQXAC9IVRw'];
+    let stderr = '';
+    let settled = false;
+    const finish = (res) => { if (!settled) { settled = true; resolve(res); } };
+
+    const proc = spawn(yt.path, args, {
+      windowsHide: true,
+      env: { ...process.env, PYTHONIOENCODING: 'utf-8' }
+    });
+    const timer = setTimeout(() => {
+      try { proc.kill(); } catch {}
+      finish({ ok: false, message: 'Test cookies vypršal.' });
+    }, 20000);
+
+    proc.stderr.on('data', (c) => { stderr += c.toString('utf8'); });
+    proc.on('error', (err) => {
+      clearTimeout(timer);
+      finish({ ok: false, message: err.code === 'ENOENT' ? 'yt-dlp nie je nainštalované.' : err.message });
+    });
+    proc.on('close', (code) => {
+      clearTimeout(timer);
+      if (code === 0) {
+        return finish({
+          ok: true,
+          message: settings.cookiesBrowser === 'file'
+            ? 'Súbor cookies.txt funguje správne.'
+            : settings.cookiesBrowser === 'extension'
+              ? 'Cookies z rozšírenia ShardPrism fungujú správne.'
+              : `Cookies z prehliadača (${settings.cookiesBrowser}) fungujú správne.`
+        });
+      }
+      const lines = stderr.trim().split(/\r?\n/).filter(Boolean);
+      const errLine = [...lines].reverse().find((l) => /ERROR:/i.test(l)) || lines[lines.length - 1] || 'Test cookies zlyhal.';
+      finish({ ok: false, message: formatYtDlpError(errLine) });
+    });
+  });
 }
 
 function resolveOutputTemplate(outputDir, templateKey) {
@@ -293,8 +430,8 @@ function runYtDlpJson(args, timeoutMs = 45000) {
       clearTimeout(timer);
       if (code !== 0 || !stdout.trim()) {
         const lines = stderr.trim().split(/\r?\n/).filter(Boolean);
-        const lastError = lines.length ? lines[lines.length - 1] : 'Nepodarilo sa načítať obsah.';
-        return reject(new Error(lastError));
+        const rawErr = [...lines].reverse().find((l) => /ERROR:/i.test(l)) || lines[lines.length - 1] || 'Nepodarilo sa načítať obsah.';
+        return reject(new Error(formatYtDlpError(rawErr)));
       }
       try {
         resolve(JSON.parse(stdout));
@@ -309,7 +446,9 @@ async function fetchPlaylistInfo(url) {
   if (!isValidUrl(url)) throw new Error('Zadaj platný HTTP/HTTPS odkaz na playlist.');
   if (isInstalling()) await ensureEngineReady();
   const settings = getSettings();
-  const args = applyCookieArgs(['--flat-playlist', '-J', '--no-warnings', '--playlist-end', '100', url.trim()], settings);
+  const args = applyCookieArgs(['--flat-playlist', '-J', '--no-warnings', '--playlist-end', '100'], settings);
+  await applyYtRuntimeArgs(args, settings);
+  args.push(url.trim());
   const data = await runYtDlpJson(args, 60000);
 
   const rawEntries = Array.isArray(data.entries) ? data.entries : [];
@@ -350,7 +489,9 @@ async function fetchMediaInfo(url) {
     return fetchPlaylistInfo(url);
   }
   const settings = getSettings();
-  const args = applyCookieArgs(['-J', '--no-playlist', '--no-warnings', url.trim()], settings);
+  const args = applyCookieArgs(['-J', '--no-playlist', '--no-warnings'], settings);
+  await applyYtRuntimeArgs(args, settings);
+  args.push(url.trim());
   const data = await runYtDlpJson(args, 45000);
   if (data && data._type === 'playlist' && Array.isArray(data.entries)) {
     return fetchPlaylistInfo(url);
@@ -417,7 +558,7 @@ function buildAudioArgs(config) {
   const bitrate = config.audioBitrate || '320K';
   const embedMetadata = Boolean(config.embedMetadata);
 
-  const args = ['-x', '--audio-format', fmt];
+  const args = ['-f', 'bestaudio/best', '-x', '--audio-format', fmt];
   if (fmt === 'flac' || fmt === 'wav') args.push('--audio-quality', '0');
   else args.push('--audio-quality', bitrate);
 
@@ -477,10 +618,14 @@ function emitJob(id) {
   if (job && cb) cb({ ...job });
 }
 
-function launchJob(id) {
+async function launchJob(id, useFallbackClient = false) {
   const job = jobsMap.get(id);
   const config = jobConfigs.get(id);
   if (!job || !config || job.status !== 'queued') return;
+
+  if (isInstalling()) {
+    try { await ensureEngineReady(); } catch {}
+  }
 
   const settings = getSettings();
   const mode = config.mode === 'audio' ? 'audio' : 'video';
@@ -527,8 +672,23 @@ function launchJob(id) {
     args.push('--download-sections', `*${formatSec(start)}-${formatSec(end)}`, '--force-keyframes-at-cuts');
   }
 
-  // Browser Cookies
-  applyCookieArgs(args, settings);
+  // Browser Cookies + JS runtime / YouTube client compatibility
+  if (useFallbackClient) {
+    const jsRuntime = await resolveJsRuntime();
+    if (jsRuntime) args.push('--js-runtimes', jsRuntime, '--remote-components', 'ejs:github');
+    args.push('--extractor-args', 'youtube:player_client=android,ios,mweb');
+  } else {
+    try {
+      applyCookieArgs(args, settings);
+    } catch (err) {
+      job.status = 'error';
+      job.stage = 'Chyba cookies';
+      job.error = err.message;
+      emitJob(id);
+      return pumpQueue();
+    }
+    await applyYtRuntimeArgs(args, settings);
+  }
 
   if (ff.source === 'managed' && fs.existsSync(ff.path)) {
     args.push('--ffmpeg-location', ff.path);
@@ -694,9 +854,18 @@ function launchJob(id) {
         job.error = err.message;
       }
     } else {
+      // Auto-retry once with fallback mobile client when YouTube returns 429 / missing player URL / unavailable format
+      if (!useFallbackClient && /(No player URL available|Requested format is not available|The page needs to be reloaded|HTTP Error 429)/i.test(lastErrorLine)) {
+        job.status = 'queued';
+        job.stage = 'Skúšam záložný YouTube klient…';
+        job.speed = '';
+        job.eta = '';
+        emitJob(id);
+        return launchJob(id, true);
+      }
       job.status = 'error';
       job.stage = 'Sťahovanie zlyhalo';
-      job.error = lastErrorLine || 'Neznáma chyba počas sťahovania.';
+      job.error = formatYtDlpError(lastErrorLine || 'Neznáma chyba počas sťahovania.');
     }
 
     emitJob(id);
@@ -849,5 +1018,9 @@ module.exports = {
   clearFinishedJobs,
   getAllJobs,
   getAggregateProgress,
-  parseMediaMetadata
+  parseMediaMetadata,
+  validateCookiesFile,
+  getExtensionCookiesPath,
+  testCookies,
+  formatYtDlpError
 };
