@@ -31,9 +31,12 @@ contextBridge.exposeInMainWorld('prism', {
   ensureEngineReady: () => ipcRenderer.invoke('engine:ensureReady'),
   testCookies: () => ipcRenderer.invoke('engine:testCookies'),
 
-  // Browser Extension Bridge
+  // Browser Extension Bridge & NullShard Beta Gate
   getBridgeStatus: () => ipcRenderer.invoke('bridge:status'),
   openExtensionFolder: () => ipcRenderer.invoke('bridge:openExtensionFolder'),
+  activateBeta: (code) => ipcRenderer.invoke('beta:activate', code),
+  deactivateBeta: () => ipcRenderer.invoke('beta:deactivate'),
+  openBetaPortal: () => ipcRenderer.invoke('beta:openPortal'),
 
   // Media download, playlists & queue
   fetchInfo: (url) => ipcRenderer.invoke('media:fetchInfo', url),

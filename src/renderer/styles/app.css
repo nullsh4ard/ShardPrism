@@ -1330,6 +1330,35 @@ input { user-select: text; }
   line-height: 1.45;
 }
 .settings-note.is-visible { display: block; }
+.beta-code-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.beta-code-input {
+  width: 118px;
+  height: 32px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--label);
+  font-family: var(--font-mono);
+  font-size: var(--t-footnote);
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  text-align: center;
+}
+.beta-code-input:focus { outline: 2px solid var(--tint); outline-offset: 1px; }
+.beta-error {
+  display: none;
+  margin: 0 14px 12px;
+  font-size: var(--t-caption-1);
+  font-weight: 500;
+  color: var(--sys-red);
+}
+.beta-error.is-visible { display: block; }
 .settings-note strong { color: var(--sys-orange); font-weight: 600; }
 .settings-leading { display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1; }
 .settings-icon { width: 18px; height: 18px; color: var(--tint); flex: none; }

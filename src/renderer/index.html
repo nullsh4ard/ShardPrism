@@ -641,7 +641,39 @@
 
             <div class="settings-group">
               <div class="section-title">Rozšírenie prehliadača</div>
-              <div class="card settings-card">
+              <div class="card settings-card" id="beta-locked-card">
+                <div class="settings-row">
+                  <div class="settings-leading">
+                    <svg class="settings-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                      <rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+                    </svg>
+                    <div class="ctrl-row-text">
+                      <span class="ctrl-row-title">ShardPrism Connector · Beta funkcia</span>
+                      <span class="ctrl-row-sub">Rozšírenie pre YouTube / YouTube Music a automatické cookies sú pre NullShard Beta testerov</span>
+                    </div>
+                  </div>
+                  <button class="btn btn-primary btn-sm" id="open-beta-portal-btn" type="button">Stať sa Beta testerom ↗</button>
+                </div>
+
+                <div class="settings-row">
+                  <div class="settings-leading">
+                    <svg class="settings-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/>
+                    </svg>
+                    <div class="ctrl-row-text">
+                      <span class="ctrl-row-title">Máš beta kód?</span>
+                      <span class="ctrl-row-sub">Zadaj 6-miestny kód z e-mailu na odomknutie rozšírenia</span>
+                    </div>
+                  </div>
+                  <div class="beta-code-row">
+                    <input class="beta-code-input" id="beta-code-input" type="text" maxlength="6" placeholder="ABCDEF" autocomplete="off" spellcheck="false">
+                    <button class="btn btn-secondary btn-sm" id="activate-beta-btn" type="button">Aktivovať</button>
+                  </div>
+                </div>
+                <div class="beta-error" id="beta-error" role="alert"></div>
+              </div>
+
+              <div class="card settings-card" id="beta-unlocked-card" style="display:none">
                 <div class="settings-row">
                   <div class="settings-leading">
                     <svg class="settings-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
@@ -655,6 +687,7 @@
                   <div style="display:flex;align-items:center;gap:8px">
                     <span class="status-chip is-green" id="bridge-status-chip">Aktívne</span>
                     <button class="btn btn-secondary btn-sm" id="open-ext-folder-btn" type="button">Otvoriť priečinok</button>
+                    <button class="btn btn-destructive btn-sm" id="deactivate-beta-btn" type="button">Zamknúť</button>
                   </div>
                 </div>
                 <div class="settings-note is-visible" style="background:var(--surface-2);color:var(--label-2);margin-top:0">

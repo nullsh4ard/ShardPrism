@@ -43,6 +43,7 @@ function getDefaultSettings() {
     cookiesBrowser: 'none',
     cookiesFilePath: '',
     extensionCookiesCount: 0,
+    betaUnlocked: false,
     runInBackground: true,
     filenameTemplate: 'title',
     defaultContainer: 'mp4-compat',
@@ -79,6 +80,7 @@ function getSettings() {
     } catch {}
   }
   if (!VALID_COOKIES.includes(merged.cookiesBrowser)) merged.cookiesBrowser = 'none';
+  if (!merged.betaUnlocked && merged.cookiesBrowser === 'extension') merged.cookiesBrowser = 'none';
   if (!VALID_TEMPLATES.includes(merged.filenameTemplate)) merged.filenameTemplate = 'title';
   merged.maxConcurrent = Math.min(3, Math.max(1, parseInt(merged.maxConcurrent, 10) || 2));
   return merged;
@@ -95,6 +97,7 @@ function saveSettings(partial) {
   }
   if (!['system', 'light', 'dark'].includes(next.theme)) next.theme = 'system';
   if (!VALID_COOKIES.includes(next.cookiesBrowser)) next.cookiesBrowser = 'none';
+  if (!next.betaUnlocked && next.cookiesBrowser === 'extension') next.cookiesBrowser = 'none';
   next.cookiesFilePath = String(next.cookiesFilePath || '').trim();
   if (!VALID_TEMPLATES.includes(next.filenameTemplate)) next.filenameTemplate = 'title';
   next.maxConcurrent = Math.min(3, Math.max(1, parseInt(next.maxConcurrent, 10) || 2));

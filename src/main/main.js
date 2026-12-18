@@ -19,6 +19,7 @@ const engine = require('./engine');
 const downloader = require('./downloader');
 const updater = require('./updater');
 const bridge = require('./bridge');
+const beta = require('./beta');
 
 let mainWindow = null;
 let tray = null;
@@ -74,28 +75,31 @@ function getActiveJobCount() {
 function updateTrayMenu() {
   if (!tray) return;
   const active = getActiveJobCount();
+  const betaUnlocked = Boolean(store.getSettings().betaUnlocked);
   tray.setToolTip(active > 0 ? `ShardPrism · Sťahujem (${active})` : 'ShardPrism · Beží na pozadí');
-  const menu = Menu.buildFromTemplate([
+  const items = [
     { label: 'Otvoriť ShardPrism', click: showWindow },
-    { label: active > 0 ? `Aktívne sťahovania: ${active}` : 'Žiadne aktívne sťahovania', enabled: false },
-    { type: 'separator' },
-    {
+    { label: active > 0 ? `Aktívne sťahovania: ${active}` : 'Žiadne aktívne sťahovania', enabled: false }
+  ];
+  if (betaUnlocked) {
+    items.push({ type: 'separator' });
+    items.push({
       label: 'Otvoriť priečinok rozšírenia',
       click: () => {
         const dir = getExtensionDir();
         if (fs.existsSync(dir)) shell.openPath(dir);
       }
-    },
-    { type: 'separator' },
-    {
-      label: 'Ukončiť ShardPrism',
-      click: () => {
-        isQuitting = true;
-        app.quit();
-      }
+    });
+  }
+  items.push({ type: 'separator' });
+  items.push({
+    label: 'Ukončiť ShardPrism',
+    click: () => {
+      isQuitting = true;
+      app.quit();
     }
-  ]);
-  tray.setContextMenu(menu);
+  });
+  tray.setContextMenu(Menu.buildFromTemplate(items));
 }
 
 function createTray() {
@@ -294,10 +298,41 @@ function registerIpc() {
 
   ipcMain.handle('bridge:status', () => bridge.getBridgeStatus());
   ipcMain.handle('bridge:openExtensionFolder', async () => {
+    if (!store.getSettings().betaUnlocked) {
+      return { ok: false, error: 'Vyžaduje aktivovaný NullShard Beta prístup.' };
+    }
     const dir = getExtensionDir();
     if (!fs.existsSync(dir)) return { ok: false, error: 'Priečinok rozšírenia nebol nájdený.' };
     const err = await shell.openPath(dir);
     return err ? { ok: false, error: err } : { ok: true, dir };
+  });
+
+  ipcMain.handle('beta:openPortal', () => {
+    shell.openExternal(beta.BETA_PORTAL_URL);
+    return true;
+  });
+  ipcMain.handle('beta:activate', (_e, code) => {
+    if (!beta.verifyBetaCode(code)) {
+      return { ok: false, error: 'Neplatný 6-miestny beta kód.' };
+    }
+    store.saveSettings({ betaUnlocked: true });
+    bridge.startBridge({
+      onJobEvent: handleJobEvent,
+      onCookiesSynced: (info) => sendToRenderer('event:cookiesSynced', info),
+      onError: (title, message) => showOsNotification(title, message, showWindow)
+    });
+    updateTrayMenu();
+    return { ok: true, bridge: bridge.getBridgeStatus() };
+  });
+  ipcMain.handle('beta:deactivate', () => {
+    const cur = store.getSettings();
+    store.saveSettings({
+      betaUnlocked: false,
+      cookiesBrowser: cur.cookiesBrowser === 'extension' ? 'none' : cur.cookiesBrowser
+    });
+    bridge.stopBridge();
+    updateTrayMenu();
+    return { ok: true };
   });
 
   ipcMain.handle('media:fetchInfo', (_e, url) => downloader.fetchMediaInfo(url));
@@ -356,11 +391,13 @@ if (!gotLock) {
     createWindow();
     createTray();
 
-    bridge.startBridge({
-      onJobEvent: handleJobEvent,
-      onCookiesSynced: (info) => sendToRenderer('event:cookiesSynced', info),
-      onError: (title, message) => showOsNotification(title, message, showWindow)
-    });
+    if (store.getSettings().betaUnlocked) {
+      bridge.startBridge({
+        onJobEvent: handleJobEvent,
+        onCookiesSynced: (info) => sendToRenderer('event:cookiesSynced', info),
+        onError: (title, message) => showOsNotification(title, message, showWindow)
+      });
+    }
 
     setTimeout(() => {
       const settings = store.getSettings();

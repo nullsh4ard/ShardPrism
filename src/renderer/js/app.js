@@ -880,9 +880,22 @@
     showToast('Priečinok uložený', 'success');
   }
 
+  function syncBetaUi(s) {
+    const unlocked = Boolean(s && s.betaUnlocked);
+    $('beta-locked-card').style.display = unlocked ? 'none' : '';
+    $('beta-unlocked-card').style.display = unlocked ? '' : 'none';
+    const extOpt = document.querySelector('#setting-cookies option[value="extension"]');
+    if (extOpt) {
+      extOpt.hidden = !unlocked;
+      extOpt.disabled = !unlocked;
+    }
+    if (unlocked) refreshBridgeStatus();
+  }
+
   function syncCookiesUi(s) {
     const mode = (s && s.cookiesBrowser) || 'none';
     const fp = (s && s.cookiesFilePath) || '';
+    syncBetaUi(s);
     $('setting-cookies').value = mode;
     $('cookies-file-row').classList.toggle('is-hidden', mode !== 'file');
     $('cookies-test-row').classList.toggle('is-hidden', mode === 'none');
@@ -1188,6 +1201,38 @@
     $('open-ext-folder-btn').addEventListener('click', async () => {
       const res = await prism.openExtensionFolder();
       if (res && res.ok === false) showToast(res.error || 'Priečinok nebol nájdený.', 'error');
+    });
+    $('open-beta-portal-btn').addEventListener('click', () => prism.openBetaPortal());
+
+    const submitBetaCode = async () => {
+      const input = $('beta-code-input');
+      const errBox = $('beta-error');
+      const code = (input.value || '').trim().toUpperCase();
+      errBox.classList.remove('is-visible');
+      const res = await prism.activateBeta(code);
+      if (!res || !res.ok) {
+        errBox.textContent = (res && res.error) || 'Neplatný 6-miestny beta kód.';
+        errBox.classList.add('is-visible');
+        return;
+      }
+      input.value = '';
+      state.settings = await prism.getSettings();
+      syncCookiesUi(state.settings);
+      showToast('NullShard Beta aktivovaná ✓', 'success');
+    };
+    $('activate-beta-btn').addEventListener('click', submitBetaCode);
+    $('beta-code-input').addEventListener('input', () => {
+      $('beta-code-input').value = $('beta-code-input').value.replace(/[^a-zA-Z]/g, '').toUpperCase().slice(0, 6);
+      $('beta-error').classList.remove('is-visible');
+    });
+    $('beta-code-input').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); submitBetaCode(); }
+    });
+    $('deactivate-beta-btn').addEventListener('click', async () => {
+      await prism.deactivateBeta();
+      state.settings = await prism.getSettings();
+      syncCookiesUi(state.settings);
+      showToast('Beta prístup bol uzamknutý.');
     });
     $('setting-cookies').addEventListener('change', async () => {
       state.settings = await prism.saveSettings({ cookiesBrowser: $('setting-cookies').value });
