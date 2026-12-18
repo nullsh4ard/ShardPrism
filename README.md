@@ -1,77 +1,72 @@
 # ShardPrism
 
-**ShardPrism** je multiplatformová desktopová aplikácia postavená na dizajnovom jazyku **Apple Liquid Glass**, vytvorená pre ekosystém **NullShard**.
+**ShardPrism** is a cross-platform desktop YouTube & YouTube Music media studio built with the **Apple Liquid Glass** design language for the **NullShard** ecosystem.
 
-Umožňuje sťahovať YouTube videá a zvuk s presným výberom rozlíšenia, kontajnera, kodeku a kvality zvuku cez `yt-dlp` a `FFmpeg`. Aplikácia sa automaticky zostavuje pre všetky hlavné platformy cez **GitHub Actions** a kontroluje aktualizácie priamo z **GitHub Releases**.
-
----
-
-## Podporované platformy
-
-- **Windows** (`x64` — `.exe` inštalátor + portable)
-- **macOS Apple Silicon** (`arm64` — `.dmg` + `.zip`)
-- **macOS Intel** (`x64` — `.dmg` + `.zip`)
-- **Linux** (`x64` — `.AppImage` + `.deb`)
+It downloads video and audio with exact control over resolution, container, codec, bitrate, subtitles, chapters, and clip trimming — powered by `yt-dlp` and `FFmpeg`. Both tools are installed and updated automatically on first launch, and app updates come straight from **GitHub Releases**.
 
 ---
 
-## Funkcie
+## Download
 
-- **Apple Liquid Glass rozhranie**
-  - Funkčná vrstva (bočný panel s *background extension*, horná lišta so *scroll-edge* efektom, priehľadné odznaky nad náhľadom videa) používa skutočný lom svetla (`refraction.js`).
-  - Obsahová vrstva (karty, výber kvality, fronta, história, nastavenia) zostáva pevná a čitateľná.
-  - Automatické prepínanie **Systém / Svetlý / Tmavý** režim.
-- **Video + zvuk**
-  - Skutočne dostupné rozlíšenia načítané zo streamov (až po `4K` / `8K`, `60 fps`, `HDR` a odhad veľkosti).
-  - Kontajner: `MP4 (H.264 kompatibilný)`, `MP4 (najvyšší dátový tok)`, `MKV`, `WebM`.
-  - Zvuková stopa: `Najlepšia pôvodná`, `AAC 256 kbps`, `Opus` alebo `Bez zvuku`.
-- **Iba zvuk**
-  - Formáty: `MP3`, `M4A`, bezstratový `FLAC`, `WAV`, `OPUS`.
-  - Dátový tok (`Najlepšia VBR`, `320`, `256`, `192`, `128 kbps`) a vkladanie obalu + metadát.
-- **Desktop ergonómia**
-  - Presunutie (drag & drop) odkazu priamo do okna alebo rýchle vloženie cez `Ctrl+V` / `Cmd+V`.
-  - Fronta s priebehom v reálnom čase (%, rýchlosť, ETA, fáza spracovania cez `FFmpeg`).
-- **GitHub aktualizácie**
-  - Automatická kontrola nových verzií z `nullsh4ard/ShardPrism`.
-  - Aktualizácia jadra **`yt-dlp`** jedným kliknutím priamo z GitHubu.
-- **Štúdio (pripravované)**
-  - Pripravované moduly na **Upscaling videa** a **Zlepšenie kvality zvuku**.
+Grab the latest clean installer from **[GitHub Releases](https://github.com/nullsh4ard/ShardPrism/releases/latest)** (installers only — no extra metadata files).
+
+| Platform | Architecture | Package |
+| --- | --- | --- |
+| **Windows** | `x64` | `.exe` NSIS installer (creates Desktop & Start Menu shortcuts) |
+| **macOS** (Apple Silicon) | `arm64` | `.dmg` |
+| **macOS** (Intel) | `x64` | `.dmg` |
+| **Linux** | `x64` | `.AppImage` & `.deb` |
 
 ---
 
-## Lokálne spustenie
+## Features
 
-Vyžaduje **Node.js 20+**. Aplikácia si pri prvom spustení **automaticky stiahne a nainštaluje `yt-dlp` aj `FFmpeg`** z GitHubu (ak ich už nemáš v systéme) — nič netreba inštalovať ručne.
+- **Apple Liquid Glass UI**
+  - Rounded frameless window (`22px` corners on Windows & Linux, flattening cleanly when maximized) with soft concentric radii across controls and cards.
+  - Full-height edge-to-edge subtle-tone Liquid Glass sidebar with no border/outline and a soft right-side elevation shadow, paired with a seamless translucent toolbar and live SVG refraction.
+  - Opaque content cards for high legibility, plus **System / Light / Dark** appearance modes featuring a deep obsidian Dark Mode.
+- **Video + Audio**
+  - Real stream resolution inspection (up to `4K` / `8K`, `60 fps`, `HDR`, codecs, and estimated file sizes).
+  - Container selection: `MP4 (H.264 compatible)`, `MP4 (highest bitrate)`, `MKV`, `WebM`.
+  - Audio track selection, clip trimming (`--download-sections`), subtitles (embedded or `.srt`), chapter markers, and optional SponsorBlock removal.
+- **Audio Extraction**
+  - Formats: `MP3`, `M4A`, lossless `FLAC`, `WAV`, `OPUS`.
+  - Bitrate control (`Best VBR`, `320`, `256`, `192`, `128 kbps`) with embedded cover art and metadata.
+- **Playlists & Queue**
+  - Batch playlist picker and managed concurrent queue (1–3 simultaneous downloads) with real-time progress, speed, ETA, retry, and cancellation.
+  - Drag-and-drop URLs, smart clipboard auto-detect pill, searchable download history, background System Tray mode, and native OS error/completion notifications.
+- **Zero-Setup Engine & Direct Updates**
+  - Automatically downloads and maintains managed `yt-dlp` and `FFmpeg` binaries on first launch.
+  - Built-in GitHub Releases updater with a rate-limit-free `releases/latest` redirect fallback (resilient against unauthenticated GitHub API `403` limits).
+- **NullShard Beta — ShardPrism Connector**
+  - Optional MV3 browser extension for Chrome, Edge, Brave, and Firefox adding one-click MP3/MP4 queuing and automatic cookie sync on YouTube and YouTube Music.
+  - Access is gated behind the **[NullShard Beta](https://nullsh4ard.github.io/beta)** program.
+- **Studio (Planned)**
+  - Upcoming modules for **Video Upscaling** and **Audio Enhancement**.
+
+---
+
+## Run Locally & Build
+
+Requires **Node.js 20+**. On first launch, ShardPrism automatically installs `yt-dlp` and `FFmpeg` if they are missing or outdated.
 
 ```bash
 npm install
 npm start
 ```
 
-*(Na Windows v PowerShelli s obmedzeným `ExecutionPolicy` použi `npm.cmd start`.)*
+*(On Windows PowerShell with restricted script execution policy, use `npm.cmd start`.)*
 
-Lokálny build pre aktuálny OS:
+Build installers locally:
 
 ```bash
-npm run build:win     # Windows x64
-npm run build:mac     # macOS Intel (x64) + Apple Silicon (arm64)
-npm run build:linux   # Linux x64
+npm run build:win     # Windows x64 (.exe)
+npm run build:mac     # macOS Apple Silicon (arm64) & Intel (x64) (.dmg)
+npm run build:linux   # Linux x64 (.AppImage & .deb)
 ```
 
 ---
 
-## Publikovanie na GitHub Releases (všetky 4 platformy)
+## Automated Releases
 
-Workflow `.github/workflows/release.yml` po vytvorení git tagu (`v*.*.*`) automaticky zostaví inštalátory pre Windows, Linux, macOS Intel aj macOS Apple Silicon a nahrá ich do **GitHub Releases**.
-
-```bash
-git init
-git add .
-git commit -m "ShardPrism v1.0.0"
-git branch -M main
-git remote add origin https://github.com/nullsh4ard/ShardPrism.git
-git push -u origin main
-
-git tag v1.0.0
-git push origin v1.0.0
-```
+Pushing a version tag (`v*.*.*`) triggers `.github/workflows/release.yml`, which builds Windows `x64`, Linux `x64`, and macOS `arm64` + `x64` installers on GitHub Actions and publishes only the installer artifacts to **GitHub Releases**.
