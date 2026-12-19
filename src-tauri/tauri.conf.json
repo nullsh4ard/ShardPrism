@@ -1,0 +1,62 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "ShardPrism",
+  "version": "2.0.0",
+  "identifier": "com.nullshard.shardprism",
+  "build": {
+    "frontendDist": "../src/renderer"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "macOSPrivateApi": true,
+    "windows": [
+      {
+        "label": "main",
+        "title": "ShardPrism",
+        "width": 1120,
+        "height": 780,
+        "minWidth": 420,
+        "minHeight": 540,
+        "decorations": false,
+        "transparent": true,
+        "shadow": false,
+        "center": true,
+        "resizable": true
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "category": "Video",
+    "shortDescription": "Apple Liquid Glass YouTube & YouTube Music media studio",
+    "longDescription": "Cross-platform YouTube & YouTube Music downloader and media studio built with Rust, Tauri v2, yt-dlp, and FFmpeg.",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "resources": {
+      "../extension/*": "extension/"
+    },
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "displayLanguageSelector": false
+      }
+    },
+    "macOS": {
+      "minimumSystemVersion": "11.0"
+    },
+    "linux": {
+      "deb": {
+        "section": "video"
+      }
+    }
+  }
+}

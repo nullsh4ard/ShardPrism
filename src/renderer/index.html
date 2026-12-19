@@ -8,14 +8,47 @@
   <link rel="stylesheet" href="styles/app.css">
 </head>
 <body>
+  <!-- Optical Apple Liquid Glass SVG filters: squircle edge refraction + subtle RGB dispersion -->
+  <svg width="0" height="0" style="position:absolute;pointer-events:none;" aria-hidden="true">
+    <defs>
+      <filter id="lg-refract-clear" x="-15%" y="-15%" width="130%" height="130%" color-interpolation-filters="sRGB">
+        <feImage id="lg-map-clear" x="0" y="0" width="100%" height="100%" preserveAspectRatio="none" result="lens"/>
+        <feTurbulence type="fractalNoise" baseFrequency="0.018 0.022" numOctaves="2" seed="7" result="noise"/>
+        <feDisplacementMap in="SourceGraphic" in2="noise" scale="2.5" xChannelSelector="R" yChannelSelector="G" result="micro"/>
+        <feColorMatrix in="micro" type="matrix" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="rSrc"/>
+        <feDisplacementMap in="rSrc" in2="lens" scale="24" xChannelSelector="R" yChannelSelector="G" result="rDisp"/>
+        <feColorMatrix in="micro" type="matrix" values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0" result="gSrc"/>
+        <feDisplacementMap in="gSrc" in2="lens" scale="19" xChannelSelector="R" yChannelSelector="G" result="gDisp"/>
+        <feColorMatrix in="micro" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0" result="bSrc"/>
+        <feDisplacementMap in="bSrc" in2="lens" scale="14" xChannelSelector="R" yChannelSelector="G" result="bDisp"/>
+        <feBlend in="rDisp" in2="gDisp" mode="screen" result="rg"/>
+        <feBlend in="rg" in2="bDisp" mode="screen" result="rgb"/>
+      </filter>
+      <filter id="lg-refract-soft" x="-15%" y="-15%" width="130%" height="130%" color-interpolation-filters="sRGB">
+        <feImage id="lg-map-soft" x="0" y="0" width="100%" height="100%" preserveAspectRatio="none" result="lens"/>
+        <feColorMatrix in="SourceGraphic" type="matrix" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="rSrc"/>
+        <feDisplacementMap in="rSrc" in2="lens" scale="14" xChannelSelector="R" yChannelSelector="G" result="rDisp"/>
+        <feColorMatrix in="SourceGraphic" type="matrix" values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0" result="gSrc"/>
+        <feDisplacementMap in="gSrc" in2="lens" scale="11" xChannelSelector="R" yChannelSelector="G" result="gDisp"/>
+        <feColorMatrix in="SourceGraphic" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0" result="bSrc"/>
+        <feDisplacementMap in="bSrc" in2="lens" scale="8" xChannelSelector="R" yChannelSelector="G" result="bDisp"/>
+        <feBlend in="rDisp" in2="gDisp" mode="screen" result="rg"/>
+        <feBlend in="rg" in2="bDisp" mode="screen" result="rgb"/>
+      </filter>
+    </defs>
+  </svg>
+
   <div class="app-shell" id="app-shell">
+    <!-- Mobile/narrow slide-out drawer backdrop -->
+    <div class="sidebar-backdrop" id="sidebar-backdrop" aria-hidden="true"></div>
+
     <!-- Soft atmospheric wash extending video colors under the glass toolbar -->
     <div class="canvas-backdrop" id="canvas-backdrop" aria-hidden="true">
       <img id="canvas-backdrop-img" alt="">
     </div>
 
     <!-- Edge-to-edge Liquid Glass Sidebar -->
-    <aside class="sidebar glass glass-text" data-refract data-refract-bezel="14" data-refract-blur="16">
+    <aside class="sidebar glass glass-text" id="sidebar" data-tauri-drag-region data-refract data-refract-bezel="14" data-refract-blur="16">
       <div class="bg-extend" aria-hidden="true">
         <img id="sidebar-bg-img" alt="">
       </div>
@@ -79,8 +112,11 @@
 
     <!-- Main Scroll Area -->
     <main class="main-pane" id="main-pane">
-      <header class="toolbar glass glass-text" data-refract data-refract-bezel="10" data-refract-blur="14">
+      <header class="toolbar glass glass-text" data-tauri-drag-region data-refract data-refract-bezel="10" data-refract-blur="14">
         <div class="toolbar-left">
+          <button class="win-btn nav-drawer-btn" id="nav-drawer-btn" type="button" title="Menu" aria-label="Otvoriť navigáciu">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16"/><path d="M4 12h16"/><path d="M4 17h16"/></svg>
+          </button>
           <h1 class="toolbar-title" id="toolbar-title">Stiahnuť</h1>
           <span class="toolbar-meta" id="toolbar-meta"></span>
         </div>
@@ -867,6 +903,7 @@
     <span id="toast-text"></span>
   </div>
 
+  <script src="js/prism-bridge.js" defer></script>
   <script src="js/refraction.js" defer></script>
   <script src="js/app.js" defer></script>
 </body>

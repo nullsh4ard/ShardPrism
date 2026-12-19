@@ -69,8 +69,8 @@
   /* Tint used while refraction.js bends the backdrop. Lower than --glass so
      the bent picture shows; the blur inside the filter keeps text legible. */
   --glass-refract: rgba(252, 252, 254, 0.42);
-  --sidebar-bg:    rgba(255, 255, 255, 0.62);
-  --toolbar-bg:    rgba(242, 242, 247, 0.72);
+  --sidebar-bg:    rgba(255, 255, 255, 0.50);
+  --toolbar-bg:    rgba(242, 242, 247, 0.62);
 
   /* --- content-layer elevation: shadows, never glass ---------------------- */
   --card-shadow:   0 0.5px 1px rgba(0, 0, 0, 0.06), 0 6px 20px rgba(0, 0, 0, 0.045);
@@ -168,8 +168,8 @@
     --rim-2:         rgba(255, 255, 255, 0.035);
     --rim-3:         rgba(255, 255, 255, 0.11);
     --glass-refract: rgba(16, 18, 24, 0.58);
-    --sidebar-bg:    rgba(15, 17, 23, 0.78);
-    --toolbar-bg:    rgba(11, 12, 16, 0.64);
+    --sidebar-bg:    rgba(17, 20, 29, 0.58);
+    --toolbar-bg:    rgba(11, 12, 16, 0.56);
 
     --card-shadow:   inset 0 0.5px 0 rgba(255, 255, 255, 0.065), 0 1px 2px rgba(0, 0, 0, 0.45), 0 8px 24px rgba(0, 0, 0, 0.28);
     --card-shadow-h: inset 0 0.5px 0 rgba(255, 255, 255, 0.095), 0 2px 6px rgba(0, 0, 0, 0.50), 0 14px 34px rgba(0, 0, 0, 0.36);
@@ -206,8 +206,8 @@
   --rim-2: rgba(255, 255, 255, 0.035);
   --rim-3: rgba(255, 255, 255, 0.11);
   --glass-refract: rgba(16, 18, 24, 0.58);
-  --sidebar-bg: rgba(15, 17, 23, 0.78);
-  --toolbar-bg: rgba(11, 12, 16, 0.64);
+  --sidebar-bg: rgba(17, 20, 29, 0.58);
+  --toolbar-bg: rgba(11, 12, 16, 0.56);
   --card-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.065), 0 1px 2px rgba(0, 0, 0, 0.45), 0 8px 24px rgba(0, 0, 0, 0.28);
   --card-shadow-h: inset 0 0.5px 0 rgba(255, 255, 255, 0.095), 0 2px 6px rgba(0, 0, 0, 0.50), 0 14px 34px rgba(0, 0, 0, 0.36);
 }

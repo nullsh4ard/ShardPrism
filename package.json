@@ -1,9 +1,8 @@
 {
   "name": "shardprism",
   "productName": "ShardPrism",
-  "version": "1.2.2",
-  "description": "ShardPrism — Apple Liquid Glass YouTube media studio for Windows, macOS (Intel & Apple Silicon), and Linux.",
-  "main": "src/main/main.js",
+  "version": "2.0.0",
+  "description": "ShardPrism — Apple Liquid Glass YouTube media studio (Rust / Tauri v2) for Windows, macOS (Intel & Apple Silicon), and Linux.",
   "author": "nullsh4ard <nullsh4ard@users.noreply.github.com>",
   "homepage": "https://github.com/nullsh4ard/ShardPrism",
   "license": "MIT",
@@ -12,103 +11,11 @@
     "url": "https://github.com/nullsh4ard/ShardPrism.git"
   },
   "scripts": {
-    "start": "electron .",
-    "build:win": "electron-builder --win --x64",
-    "build:mac": "electron-builder --mac --x64 --arm64",
-    "build:linux": "electron-builder --linux --x64",
-    "render-icon": "electron scripts/render-icon.js"
-  },
-  "dependencies": {
-    "electron-updater": "^6.3.9"
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "tauri": "tauri"
   },
   "devDependencies": {
-    "electron": "^35.0.0",
-    "electron-builder": "^25.1.8"
-  },
-  "build": {
-    "appId": "com.nullshard.shardprism",
-    "productName": "ShardPrism",
-    "directories": {
-      "buildResources": "build",
-      "output": "dist"
-    },
-    "files": [
-      "src/**/*",
-      "build/icon.png",
-      "package.json"
-    ],
-    "extraResources": [
-      {
-        "from": "extension",
-        "to": "extension"
-      }
-    ],
-    "publish": [
-      {
-        "provider": "github",
-        "owner": "nullsh4ard",
-        "repo": "ShardPrism",
-        "releaseType": "release"
-      }
-    ],
-    "win": {
-      "target": [
-        {
-          "target": "nsis",
-          "arch": [
-            "x64"
-          ]
-        }
-      ],
-      "artifactName": "ShardPrism-${version}-Windows-x64-Setup.${ext}",
-      "icon": "build/icon.png"
-    },
-    "nsis": {
-      "oneClick": false,
-      "allowToChangeInstallationDirectory": true,
-      "createDesktopShortcut": "always",
-      "createStartMenuShortcut": true,
-      "shortcutName": "ShardPrism",
-      "runAfterFinish": true
-    },
-    "mac": {
-      "category": "public.app-category.video",
-      "hardenedRuntime": true,
-      "gatekeeperAssess": false,
-      "entitlements": "build/entitlements.mac.plist",
-      "entitlementsInherit": "build/entitlements.mac.plist",
-      "artifactName": "ShardPrism-${version}-macOS-${arch}.${ext}",
-      "icon": "build/icon.png",
-      "target": [
-        {
-          "target": "dmg",
-          "arch": [
-            "arm64",
-            "x64"
-          ]
-        }
-      ]
-    },
-    "linux": {
-      "category": "AudioVideo",
-      "maintainer": "nullsh4ard <nullsh4ard@users.noreply.github.com>",
-      "vendor": "NullShard",
-      "artifactName": "ShardPrism-${version}-Linux-x64.${ext}",
-      "icon": "build/icon.png",
-      "target": [
-        {
-          "target": "AppImage",
-          "arch": [
-            "x64"
-          ]
-        },
-        {
-          "target": "deb",
-          "arch": [
-            "x64"
-          ]
-        }
-      ]
-    }
+    "@tauri-apps/cli": "^2.5.0"
   }
 }

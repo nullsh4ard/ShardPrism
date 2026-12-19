@@ -1030,9 +1030,32 @@
   // ---- Wire Events ----
 
   function bindEvents() {
-    document.querySelectorAll('.side-row').forEach((btn) => btn.addEventListener('click', () => setView(btn.dataset.view)));
-    $('engine-pill').addEventListener('click', () => setView('settings'));
-    $('mini-queue').addEventListener('click', () => setView('queue'));
+    const closeDrawer = () => {
+      const sb = $('sidebar');
+      const bd = $('sidebar-backdrop');
+      if (sb) sb.classList.remove('is-drawer-open');
+      if (bd) bd.classList.remove('is-open');
+    };
+    const navDrawerBtn = $('nav-drawer-btn');
+    if (navDrawerBtn) {
+      navDrawerBtn.addEventListener('click', () => {
+        const sb = $('sidebar');
+        const bd = $('sidebar-backdrop');
+        if (!sb) return;
+        const willOpen = !sb.classList.contains('is-drawer-open');
+        sb.classList.toggle('is-drawer-open', willOpen);
+        if (bd) bd.classList.toggle('is-open', willOpen);
+      });
+    }
+    const sbBackdrop = $('sidebar-backdrop');
+    if (sbBackdrop) sbBackdrop.addEventListener('click', closeDrawer);
+
+    document.querySelectorAll('.side-row').forEach((btn) => btn.addEventListener('click', () => {
+      setView(btn.dataset.view);
+      closeDrawer();
+    }));
+    $('engine-pill').addEventListener('click', () => { setView('settings'); closeDrawer(); });
+    $('mini-queue').addEventListener('click', () => { setView('queue'); closeDrawer(); });
 
     $('win-min').addEventListener('click', () => prism.minimize());
     $('win-max').addEventListener('click', () => prism.maximize());
@@ -1394,6 +1417,18 @@
   }
 
   async function init() {
+    if (typeof prism.getAppMeta === 'function') {
+      try {
+        const meta = await prism.getAppMeta();
+        if (meta && meta.appVersion) prism.appVersion = meta.appVersion;
+        if (meta && meta.platform) {
+          document.documentElement.classList.remove(`platform-${prism.platform}`);
+          prism.platform = meta.platform;
+          document.documentElement.classList.add(`platform-${prism.platform}`);
+        }
+        if (meta && meta.arch) prism.arch = meta.arch;
+      } catch {}
+    }
     $('sidebar-version').textContent = `v${prism.appVersion}`;
     $('app-version-sub').textContent = `Verzia v${prism.appVersion} (${prism.platform} / ${prism.arch})`;
 
