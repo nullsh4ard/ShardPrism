@@ -1142,7 +1142,7 @@ impl DownloadManager {
         for id in to_launch {
             let mgr = self.clone();
             let app_clone = app.clone();
-            tokio::spawn(async move {
+            tauri::async_runtime::spawn(async move {
                 mgr.run_job(app_clone, id, false).await;
             });
         }
@@ -1587,10 +1587,11 @@ impl DownloadManager {
 fn kill_pid_tree(pid: u32) {
     #[cfg(target_os = "windows")]
     {
-        let mut cmd = Command::new("taskkill");
-        cmd.args(["/pid", &pid.to_string(), "/T", "/F"]);
-        apply_no_window(&mut cmd);
-        let _ = cmd.spawn();
+        use std::os::windows::process::CommandExt;
+        let _ = std::process::Command::new("taskkill")
+            .args(["/pid", &pid.to_string(), "/T", "/F"])
+            .creation_flags(0x08000000)
+            .spawn();
     }
     #[cfg(not(target_os = "windows"))]
     {

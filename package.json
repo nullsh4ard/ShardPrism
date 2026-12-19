@@ -1,7 +1,7 @@
 {
   "name": "shardprism",
   "productName": "ShardPrism",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "ShardPrism — Apple Liquid Glass YouTube media studio (Rust / Tauri v2) for Windows, macOS (Intel & Apple Silicon), and Linux.",
   "author": "nullsh4ard <nullsh4ard@users.noreply.github.com>",
   "homepage": "https://github.com/nullsh4ard/ShardPrism",

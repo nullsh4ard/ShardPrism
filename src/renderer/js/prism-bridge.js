@@ -40,7 +40,7 @@
   const prismApi = {
     platform: guessPlatform,
     arch: 'x64',
-    appVersion: '2.0.0',
+    appVersion: '2.0.1',
 
     getAppMeta: () => invoke('app_meta'),
 

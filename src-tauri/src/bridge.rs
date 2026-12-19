@@ -439,7 +439,7 @@ impl BridgeState {
             last_sync_at: self.last_sync_at.clone(),
         };
 
-        tokio::spawn(async move {
+        tauri::async_runtime::spawn(async move {
             let addr: SocketAddr = format!("{}:{}", BRIDGE_HOST, BRIDGE_PORT)
                 .parse()
                 .expect("valid bridge addr");
