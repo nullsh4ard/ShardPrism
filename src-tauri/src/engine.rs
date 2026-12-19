@@ -3,16 +3,78 @@ use flate2::read::GzDecoder;
 use futures_util::StreamExt;
 use regex_lite::Regex;
 use serde::Serialize;
+use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter};
 use tokio::process::Command;
 
 const MIN_YTDLP_VERSION: &str = "2026.12.01";
+const PROBE_TIMEOUT_SECS: u64 = 18;
 static INSTALLING: AtomicBool = AtomicBool::new(false);
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct CachedProbe {
+    file_len: u64,
+    modified_secs: u64,
+    version: String,
+}
+
+fn probe_cache() -> &'static Mutex<HashMap<String, CachedProbe>> {
+    static CACHE: OnceLock<Mutex<HashMap<String, CachedProbe>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn file_signature(path: &str) -> Option<(u64, u64)> {
+    let meta = fs::metadata(path).ok()?;
+    if !meta.is_file() {
+        return None;
+    }
+    let mtime = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    Some((meta.len(), mtime))
+}
+
+fn get_cached_version(path: &str) -> Option<String> {
+    let (len, mtime) = file_signature(path)?;
+    let guard = probe_cache().lock().ok()?;
+    let entry = guard.get(path)?;
+    if entry.file_len == len && entry.modified_secs == mtime {
+        Some(entry.version.clone())
+    } else {
+        None
+    }
+}
+
+fn store_cached_version(path: &str, version: &str) {
+    if let Some((len, mtime)) = file_signature(path) {
+        if let Ok(mut guard) = probe_cache().lock() {
+            guard.insert(
+                path.to_string(),
+                CachedProbe {
+                    file_len: len,
+                    modified_secs: mtime,
+                    version: version.to_string(),
+                },
+            );
+        }
+    }
+}
+
+fn get_last_known_version(path: &str) -> Option<String> {
+    probe_cache()
+        .lock()
+        .ok()
+        .and_then(|g| g.get(path).map(|e| e.version.clone()))
+}
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -97,7 +159,7 @@ pub fn is_installing() -> bool {
     INSTALLING.load(Ordering::SeqCst)
 }
 
-pub async fn probe_version(bin_path: &str, args: &[&str]) -> (bool, Option<String>) {
+async fn probe_once(bin_path: &str, args: &[&str]) -> (bool, Option<String>) {
     let mut cmd = Command::new(bin_path);
     cmd.args(args)
         .env("PYTHONIOENCODING", "utf-8")
@@ -106,7 +168,7 @@ pub async fn probe_version(bin_path: &str, args: &[&str]) -> (bool, Option<Strin
     apply_no_window(&mut cmd);
 
     let fut = cmd.output();
-    match tokio::time::timeout(Duration::from_secs(6), fut).await {
+    match tokio::time::timeout(Duration::from_secs(PROBE_TIMEOUT_SECS), fut).await {
         Ok(Ok(output)) if output.status.success() => {
             let text = String::from_utf8_lossy(&output.stdout);
             let first = text
@@ -118,6 +180,41 @@ pub async fn probe_version(bin_path: &str, args: &[&str]) -> (bool, Option<Strin
         }
         _ => (false, None),
     }
+}
+
+pub async fn probe_version(bin_path: &str, args: &[&str]) -> (bool, Option<String>) {
+    let res = probe_once(bin_path, args).await;
+    if res.0 {
+        if let Some(ref v) = res.1 {
+            store_cached_version(bin_path, v);
+        }
+        return res;
+    }
+    // Single retry after brief delay to absorb transient Windows Defender / AV locks
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    let retry = probe_once(bin_path, args).await;
+    if retry.0 {
+        if let Some(ref v) = retry.1 {
+            store_cached_version(bin_path, v);
+        }
+    }
+    retry
+}
+
+async fn probe_tool_status(bin_path: &str, source: &'static str, args: &[&str]) -> (bool, Option<String>) {
+    if let Some(cached) = get_cached_version(bin_path) {
+        return (true, Some(cached));
+    }
+    let res = probe_version(bin_path, args).await;
+    if res.0 {
+        return res;
+    }
+    // Never falsely report a managed binary on disk as missing during transient AV/CPU stalls
+    if source == "managed" && Path::new(bin_path).is_file() {
+        let fallback = get_last_known_version(bin_path).unwrap_or_else(|| "nainštalované".to_string());
+        return (true, Some(fallback));
+    }
+    (false, None)
 }
 
 pub async fn resolve_js_runtime() -> Option<String> {
@@ -159,8 +256,8 @@ pub async fn get_engine_status(app: &AppHandle) -> EngineStatus {
     let (ff_path, ff_src) = resolve_ffmpeg(app);
 
     let (yt_res, ff_res) = tokio::join!(
-        probe_version(&yt_path, &["--version"]),
-        probe_version(&ff_path, &["-version"])
+        probe_tool_status(&yt_path, yt_src, &["--version"]),
+        probe_tool_status(&ff_path, ff_src, &["-version"])
     );
 
     let ff_version = ff_res.1.map(|v| parse_ffmpeg_version(&v));
@@ -480,4 +577,33 @@ pub async fn ensure_engine_ready(app: &AppHandle) -> EngineStatus {
         );
     }
     final_status
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn compares_versions_correctly() {
+        assert!(is_version_older("2026.10.21", "2026.12.01"));
+        assert!(!is_version_older("2026.12.12", "2026.12.01"));
+        assert!(!is_version_older("2026.12.01", "2026.12.01"));
+    }
+
+    #[test]
+    fn cache_matches_file_signature() {
+        let tmp = std::env::temp_dir().join(format!("shardprism-probe-test-{}.bin", uuid::Uuid::new_v4()));
+        fs::write(&tmp, b"dummy-binary").expect("write temp file");
+        let p = tmp.to_string_lossy().to_string();
+
+        assert!(get_cached_version(&p).is_none());
+        store_cached_version(&p, "2026.12.12");
+        assert_eq!(get_cached_version(&p).as_deref(), Some("2026.12.12"));
+
+        // Modifying file length invalidates cache signature
+        fs::write(&tmp, b"dummy-binary-updated").expect("overwrite temp file");
+        assert!(get_cached_version(&p).is_none());
+
+        let _ = fs::remove_file(&tmp);
+    }
 }
